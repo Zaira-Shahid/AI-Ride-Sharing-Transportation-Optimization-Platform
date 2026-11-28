@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { companyConsoleAccess } from './company';
+import { companyConsoleAccess, plainRefusalMessage } from './company';
 
 const admin = { role: 'EMPLOYEE', companyId: 'c1', companyRole: 'COMPANY_ADMIN' };
 
@@ -33,5 +33,24 @@ describe('companyConsoleAccess', () => {
     ['a role that is not text', { role: 7 }],
   ])('refuses %s', (_label, claims) => {
     expect(companyConsoleAccess(claims)).toBe('refused');
+  });
+});
+
+describe('plainRefusalMessage', () => {
+  it('drops the status the Firebase client adds, and nothing else', () => {
+    expect(plainRefusalMessage('Only a company administrator can do this. [403]')).toBe(
+      'Only a company administrator can do this.',
+    );
+    expect(plainRefusalMessage('The details are not valid. [400]  ')).toBe(
+      'The details are not valid.',
+    );
+  });
+
+  it('leaves a message without a status alone, including numbers and brackets inside it', () => {
+    expect(plainRefusalMessage('Nothing to change.')).toBe('Nothing to change.');
+    expect(plainRefusalMessage('Use a number from 0 to 30 [minutes] please.')).toBe(
+      'Use a number from 0 to 30 [minutes] please.',
+    );
+    expect(plainRefusalMessage('Too many [4000] things')).toBe('Too many [4000] things');
   });
 });

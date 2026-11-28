@@ -8,6 +8,8 @@ export interface OverviewTile {
   label: string;
   value: number;
   hint: string;
+  /** The screen that lists what the count counts. */
+  href: string;
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -19,6 +21,7 @@ export function overviewTiles(overview: CompanyOverview): OverviewTile[] {
     {
       key: 'employees',
       label: 'Employees',
+      href: '/employees',
       value: overview.employees,
       hint:
         overview.employees === 1
@@ -28,6 +31,7 @@ export function overviewTiles(overview: CompanyOverview): OverviewTile[] {
     {
       key: 'pendingInvitations',
       label: 'Pending invitations',
+      href: '/invitations',
       value: overview.pendingInvitations,
       hint:
         overview.pendingInvitations === 0
@@ -37,6 +41,7 @@ export function overviewTiles(overview: CompanyOverview): OverviewTile[] {
     {
       key: 'driverApplications',
       label: 'Driver applications',
+      href: '/driver-applications',
       value: overview.driverApplications,
       hint:
         overview.driverApplications === 0
@@ -46,6 +51,7 @@ export function overviewTiles(overview: CompanyOverview): OverviewTile[] {
     {
       key: 'approvedDrivers',
       label: 'Approved drivers',
+      href: '/employees',
       value: overview.approvedDrivers,
       hint:
         overview.approvedDrivers === 0

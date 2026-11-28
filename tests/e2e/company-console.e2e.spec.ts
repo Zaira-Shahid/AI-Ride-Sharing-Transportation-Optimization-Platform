@@ -1,131 +1,23 @@
-import AxeBuilder from '@axe-core/playwright';
-import { devices, expect, test, type Page } from '@playwright/test';
-import { TEST_PORTS } from '../test-ports';
+import { devices, expect, test } from '@playwright/test';
+import { PASSWORD, createAccount, resetCodeFor, uniqueEmail } from './helpers';
 import {
-  PASSWORD,
-  apiKey,
-  authEmulator,
-  createAccount,
-  projectId,
-  resetCodeFor,
-  uniqueEmail,
-} from './helpers';
+  CONSOLE_URL,
+  REFUSAL,
+  SCROLLS_SIDEWAYS,
+  clickVerificationLink,
+  expectNoAccessibilityViolations,
+  founderOnOverview,
+  open,
+  setClaims,
+  signIn,
+  signUp,
+} from './company-console-support';
 
 // The company console (apps/corporate), module A4a: an administrator signs up, verifies their email,
 // creates the company and lands on the overview; everyone else is turned away. It runs in a real
 // browser against the real console, functions and emulators. See docs/a4-company-dashboard-design.md.
 
-const CONSOLE_URL = `http://localhost:${TEST_PORTS.corporate}`;
-const REFUSAL = 'This account cannot use the company console.';
-
 test.use({ ...devices['Desktop Chrome'] });
-
-/** The most recent verification code the Auth emulator issued for an address. */
-async function verificationCodeFor(email: string) {
-  const response = await fetch(`${authEmulator}/emulator/v1/projects/${projectId}/oobCodes`);
-  const { oobCodes } = (await response.json()) as {
-    oobCodes: { email: string; oobCode: string; requestType: string }[];
-  };
-  return oobCodes
-    .filter((entry) => entry.email === email && entry.requestType === 'VERIFY_EMAIL')
-    .at(-1)?.oobCode;
-}
-
-/** What opening the link in the verification email does. */
-async function clickVerificationLink(email: string) {
-  await expect.poll(() => verificationCodeFor(email)).toBeTruthy();
-  const response = await fetch(
-    `${authEmulator}/identitytoolkit.googleapis.com/v1/accounts:update?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ oobCode: await verificationCodeFor(email) }),
-    },
-  );
-  expect(response.ok).toBe(true);
-}
-
-/** Gives an existing account company claims, the way the server does, without going through the console. */
-async function setClaims(email: string, claims: Record<string, string>) {
-  const lookup = await fetch(
-    `${authEmulator}/identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:lookup`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
-      body: JSON.stringify({ email: [email] }),
-    },
-  );
-  const { users } = (await lookup.json()) as { users: { localId: string }[] };
-  const update = await fetch(
-    `${authEmulator}/identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:update`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
-      body: JSON.stringify({
-        localId: users[0]!.localId,
-        customAttributes: JSON.stringify(claims),
-      }),
-    },
-  );
-  expect(update.ok).toBe(true);
-}
-
-// Written as text because the browser's own objects are not part of this project's type libraries.
-const HYDRATED = `[...document.querySelectorAll('button, input')].some((element) =>
-  Object.keys(element).some((key) => key.startsWith('__reactFiber')))`;
-const SCROLLS_SIDEWAYS =
-  'document.documentElement.scrollWidth > document.documentElement.clientWidth';
-
-/**
- * Opens a page and waits until React has taken it over. The development server compiles a page the
- * first time it is asked for, and anything typed or clicked before that is lost (a click even submits
- * the form the old-fashioned way), so a test waits instead of racing it.
- */
-async function open(page: Page, path: string) {
-  await page.goto(`${CONSOLE_URL}${path}`);
-  await page.waitForFunction(HYDRATED);
-}
-
-async function signUp(page: Page, name: string, email: string) {
-  await open(page, '/sign-up');
-  await page.getByLabel('Your full name').fill(name);
-  await page.getByLabel('Work email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByLabel('Confirm password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Create account' }).click();
-}
-
-async function signIn(page: Page, email: string) {
-  await open(page, '/sign-in');
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-}
-
-/** A verified administrator with a company, ready on the overview. */
-async function founderOnOverview(page: Page, companyName: string) {
-  const email = uniqueEmail('console-founder');
-  await signUp(page, 'Fiona Founder', email);
-  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
-  await clickVerificationLink(email);
-  await page.getByRole('button', { name: 'I have verified my email' }).click();
-  await expect(page.getByRole('heading', { name: 'Create your company' })).toBeVisible();
-  await page.getByLabel('Company name').fill(companyName);
-  await page.getByRole('button', { name: 'Create company' }).click();
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-  return email;
-}
-
-async function expectNoAccessibilityViolations(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-  expect(
-    results.violations.map(
-      (violation) =>
-        `${violation.id}: ${violation.help} (${violation.nodes.map((node) => node.target.join(' ')).join('; ')})`,
-    ),
-    'accessibility violations',
-  ).toEqual([]);
-}
 
 test.describe('an administrator sets up their company', () => {
   test('signs up, verifies, creates the company and sees the overview', async ({ page }) => {

@@ -5,8 +5,10 @@ import { getCompanyOverview } from '@ridemesh/firebase/company';
 import { useAuth } from '@ridemesh/firebase/react';
 import type { CompanyOverview } from '@ridemesh/tenancy';
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { checklistFor } from '../lib/management';
 import { overviewTiles } from '../lib/overview';
-import { secondaryButtonClass } from '../lib/ui';
+import { linkClass, secondaryButtonClass } from '../lib/ui';
 import { PageShell } from './PageShell';
 
 type State =
@@ -65,14 +67,52 @@ export function OverviewView() {
                 data-testid={`tile-${tile.key}`}
                 className="rounded-xl border border-white/10 bg-deep-slate p-5"
               >
-                <h2 className="text-sm text-clean-white/70">{tile.label}</h2>
+                <h2 className="text-sm text-clean-white/70">
+                  <Link href={tile.href} className={linkClass}>
+                    {tile.label}
+                  </Link>
+                </h2>
                 <p className="mt-2 text-3xl font-semibold tracking-tight">{tile.value}</p>
                 <p className="mt-2 text-xs text-clean-white/60">{tile.hint}</p>
               </li>
             ))}
           </ul>
+          <Checklist overview={state.overview} />
         </section>
       ) : null}
     </PageShell>
+  );
+}
+
+/** The first steps for a new company. It disappears once every step is done. */
+function Checklist({ overview }: { overview: CompanyOverview }) {
+  const items = checklistFor(overview);
+  if (items.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="get-started"
+      className="max-w-md rounded-xl border border-white/10 bg-deep-slate p-5"
+    >
+      <h2 id="get-started" className="text-base font-medium">
+        Get started
+      </h2>
+      <ol className="mt-3 space-y-2 text-sm">
+        {items.map((item) => (
+          <li key={item.key} data-testid={`step-${item.key}`} className="flex items-center gap-2">
+            <span aria-hidden="true">{item.done ? '✓' : '○'}</span>
+            {item.href && !item.done ? (
+              <Link href={item.href} className={linkClass}>
+                {item.label}
+              </Link>
+            ) : (
+              <span className={item.done ? 'text-clean-white/70 line-through' : ''}>
+                {item.label}
+              </span>
+            )}
+            {item.done ? <span className="sr-only">(done)</span> : null}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

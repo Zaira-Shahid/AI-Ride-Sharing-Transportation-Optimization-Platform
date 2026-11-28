@@ -4,6 +4,10 @@ export interface NavItem {
   href: string;
 }
 
-// Each screen is added here in the module that builds it, so the menu never offers a page that does
-// not exist yet.
-export const NAV_ITEMS: readonly NavItem[] = [{ slug: 'overview', label: 'Overview', href: '/' }];
+export const NAV_ITEMS: readonly NavItem[] = [
+  { slug: 'overview', label: 'Overview', href: '/' },
+  { slug: 'employees', label: 'Employees', href: '/employees' },
+  { slug: 'invitations', label: 'Invitations', href: '/invitations' },
+  { slug: 'driver-applications', label: 'Driver applications', href: '/driver-applications' },
+  { slug: 'settings', label: 'Settings', href: '/settings' },
+];
