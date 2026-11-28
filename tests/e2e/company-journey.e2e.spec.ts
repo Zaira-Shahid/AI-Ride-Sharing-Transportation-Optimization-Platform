@@ -307,6 +307,24 @@ test('a removed employee is refused by the server straight away', async ({ page 
   expect(response.ok).toBe(false);
 });
 
+test('an administrator who steps down loses the console at once', async ({ page }) => {
+  await founderOnOverview(page, 'Stepdown Ltd');
+  const sam = await newcomer('journey-sam', 'Sam Second');
+  await goTo(page, 'Invitations');
+  const code = await invite(page, sam, 'Administrator');
+  await expect(page.getByTestId('invitation-message')).toContainText('as an administrator');
+  await joinWithCode(sam, 'Sam Second', code);
+
+  await goTo(page, 'Employees');
+  await expect(row(page, 'Sam Second')).toContainText('Administrator');
+  await page.getByRole('button', { name: 'Make Fiona Founder an ordinary employee' }).click();
+  await dialog(page).getByRole('button', { name: 'Make employee' }).click();
+
+  // Their token is refreshed, so the console is no longer theirs to use.
+  await expect(page.getByRole('heading', { name: 'Not available' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Employees' })).toHaveCount(0);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
