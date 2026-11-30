@@ -131,7 +131,24 @@ The module is large enough to review in two parts:
 | An invitation code is lost                                                                 | The panel says it appears once; "Revoke and invite again" is one click                             |
 | The browser test depends on the emulator's verification link                               | The existing specs already read it from the Auth emulator's own endpoint                           |
 
-## 8. Questions for review
+## 8. As built (modules A4a and A4b)
+
+Built as designed, with these differences:
+
+- The company wrappers live in `@ridemesh/firebase/company` and are not exported from the package index, so the mobile apps'
+  bundles do not change.
+- The shell pieces were copied and adapted into `apps/corporate`; `apps/admin` is untouched.
+- Error text uses a lighter red, local to this console, because the shared red failed the contrast check on the dark cards. The
+  accessibility scan (`@axe-core/playwright`, added as a development dependency as agreed) found that and one other problem, both
+  fixed.
+- The menu grew with each module, so it never offered a screen that did not exist: Overview in A4a, the other four in A4b.
+- The overview's "get started" checklist and tile links arrived in A4b, with the screens they link to.
+- The company's settings are read straight from its own document (the rules let a member read their own company), so no function
+  was added for that.
+- The Playwright configuration starts the company console on its own port (13001) and build folder, and `tests/ports.test.ts`
+  expects that port.
+
+## 9. Questions for review
 
 1. **What is the console called?** `APP_DISPLAY_NAMES` has passenger, driver and admin names. I will use "RideMesh Company" as a placeholder unless you give me one.
 2. **Copy and adapt the shell pieces into `apps/corporate`** (recommended), or extract a shared package now and touch the admin console?

@@ -1260,6 +1260,39 @@ bundles do not change).
   A4b, so the overview's tiles do not link anywhere yet and its "get started" checklist is also in A4b. The verification email is
   sent by Firebase from the project's own email settings.
 
+### The company console, management screens (module A4b)
+
+Design: `docs/a4-company-dashboard-design.md`. Code: `apps/corporate` (the Employees, Invitations, Driver applications and
+Settings screens), `packages/firebase/src/company.ts` (one wrapper per company function).
+
+- **No new server authority.** These screens call the functions built in A2a and A2b and the settings function from A4a. Every one
+  of them still reads the membership document on the server, so what the console draws never decides what is allowed. The
+  console adds no function and no rule.
+- **Invitation codes are shown once.** Creating an invitation shows its code and a ready-to-send message in one panel, and the
+  administrator shares it themselves (nothing is emailed). The server keeps only a hash, the list never holds the code, and after
+  the panel is closed or the page reloaded the code cannot be shown again; a lost code means revoking and inviting again. A
+  browser test checks the code is absent from the page after a reload.
+- **Dangerous actions ask first, naming the person**: removing someone, changing an administrator's role, revoking driving
+  (a reason is required and shown to the employee), rejecting a driver or vehicle (a reason is required), and revoking an
+  invitation. Cancelling changes nothing. A refusal from the server (for example "A company needs at least one administrator")
+  is shown inside the open dialog.
+- **Your own row.** An administrator can change or remove themselves, with a confirmation that says "yourself", but the server
+  still refuses to leave a company with no administrator. An administrator cannot approve or reject their own driver
+  application: the button is disabled, with the reason in words next to it, and the server refuses too.
+- **Server messages arrive clean.** The Firebase client adds the HTTP status to a refusal ("... [403]"); the console strips it, so
+  people read the server's own words. This was found by the wrapper tests, not by the browser tests (which matched part of the
+  text), and is now checked in both.
+- **Only counts, names and vehicles.** The screens show people's names and emails, their role, their driver status and the
+  vehicle they offered (type, make, model, plate, seats). They show no trip, place or location, and no screen calls a function that
+  returns one.
+- **Tests.** `tests/integration/company-client.int.test.ts` (8, the wrappers against the real functions, rules and emulators),
+  more cases in `tests/corporate-console.test.ts` and `packages/firebase/src/company.test.ts`, and
+  `tests/e2e/company-journey.e2e.spec.ts` (4: the whole company journey in a browser, a removed employee, a phone, the keyboard).
+  Every screen and dialog passes the automatic accessibility scan.
+- **Known limits.** The employees list pages by 50 and has no search or filter. Removing the last administrator is refused, so a
+  company whose only administrator wants to leave must first make someone else an administrator. Work sites and voice defaults are
+  not part of A4.
+
 ## Tests
 
 - `npm test`: input validation, and a parity test that keeps `functions/src/roles.ts` aligned with

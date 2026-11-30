@@ -1,9 +1,23 @@
 import {
+  declineWindowMinutes,
   isCompanyAdmin,
   parseCompanyClaims,
+  type ApproveEmployeeDriverResult,
   type CompanyOverview,
   type CreateCompanyInput,
   type CreateCompanyResult,
+  type InviteEmployeeInput,
+  type InviteEmployeeResult,
+  type ListDriverApplicationsResult,
+  type ListEmployeesResult,
+  type ListInvitationsResult,
+  type RejectEmployeeDriverInput,
+  type RejectEmployeeDriverResult,
+  type RemoveEmployeeResult,
+  type RevokeEmployeeDriverResult,
+  type RevokeInvitationResult,
+  type SetEmployeeRoleInput,
+  type SetEmployeeRoleResult,
   type UpdateCompanySettingsInput,
   type UpdateCompanySettingsResult,
 } from '@ridemesh/tenancy';
@@ -21,6 +35,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { AuthFlowError, getErrorCode, type AuthErrorKind } from './auth-errors';
 import type { FirebaseClient } from './client';
@@ -142,6 +157,14 @@ const REFUSAL_KINDS: Record<string, AuthErrorKind> = {
   'already-exists': 'validation',
 };
 
+/**
+ * The Firebase client adds the HTTP status to a refusal's message ("... [403]"). The words are
+ * already written for the person to read, so only they are kept.
+ */
+export function plainRefusalMessage(message: string): string {
+  return message.replace(/\s*\[\d{3}\]\s*$/, '').trim();
+}
+
 async function callCompany<Input, Output>(
   client: Pick<FirebaseClient, 'functions'>,
   name: string,
@@ -153,7 +176,7 @@ async function callCompany<Input, Output>(
     const code = getErrorCode(error)?.replace(/^functions\//, '');
     const kind = code ? REFUSAL_KINDS[code] : undefined;
     if (kind && error instanceof Error && error.message) {
-      throw new AuthFlowError(kind, error.message);
+      throw new AuthFlowError(kind, plainRefusalMessage(error.message));
     }
     throw error;
   }
@@ -187,5 +210,95 @@ export function updateCompanySettings(
     client,
     'updateCompanySettings',
     input,
+  );
+}
+
+/** The settings the company console shows. A window that was never chosen reads as the default. */
+export interface CompanySettings {
+  name: string;
+  driverDeclineWindowMinutes: number;
+}
+
+/**
+ * Reads the signed-in administrator's own company document (the rules let a member read their own
+ * company). The company comes from the token, never from an argument, so nothing here can ask for
+ * another company.
+ */
+export async function readCompanySettings(
+  client: Pick<FirebaseClient, 'auth' | 'firestore'>,
+): Promise<CompanySettings> {
+  const user = client.auth.currentUser;
+  if (!user) throw new AuthFlowError('permission', 'Please sign in again.');
+  const claims = parseCompanyClaims((await user.getIdTokenResult()).claims);
+  if (!claims) throw new AuthFlowError('permission', COMPANY_CONSOLE_REFUSAL);
+  const snapshot = await getDoc(doc(client.firestore, 'companies', claims.companyId));
+  if (!snapshot.exists()) throw new AuthFlowError('permission', COMPANY_CONSOLE_REFUSAL);
+  const name: unknown = snapshot.get('name');
+  return {
+    name: typeof name === 'string' ? name : '',
+    driverDeclineWindowMinutes: declineWindowMinutes(snapshot.get('settings')),
+  };
+}
+
+type Functions = Pick<FirebaseClient, 'functions'>;
+
+export function listEmployees(client: Functions, cursor: string | null) {
+  return callCompany<{ cursor: string | null }, ListEmployeesResult>(client, 'listEmployees', {
+    cursor,
+  });
+}
+
+export function setEmployeeRole(client: Functions, input: SetEmployeeRoleInput) {
+  return callCompany<SetEmployeeRoleInput, SetEmployeeRoleResult>(client, 'setEmployeeRole', input);
+}
+
+export function removeEmployee(client: Functions, uid: string) {
+  return callCompany<{ uid: string }, RemoveEmployeeResult>(client, 'removeEmployee', { uid });
+}
+
+/** Creates an invitation. The code in the result is shown once and cannot be fetched again. */
+export function inviteEmployee(client: Functions, input: InviteEmployeeInput) {
+  return callCompany<InviteEmployeeInput, InviteEmployeeResult>(client, 'inviteEmployee', input);
+}
+
+export function listInvitations(client: Functions) {
+  return callCompany<Record<string, never>, ListInvitationsResult>(client, 'listInvitations', {});
+}
+
+export function revokeInvitation(client: Functions, invitationId: string) {
+  return callCompany<{ invitationId: string }, RevokeInvitationResult>(client, 'revokeInvitation', {
+    invitationId,
+  });
+}
+
+export function listDriverApplications(client: Functions) {
+  return callCompany<Record<string, never>, ListDriverApplicationsResult>(
+    client,
+    'listDriverApplications',
+    {},
+  );
+}
+
+export function approveEmployeeDriver(client: Functions, uid: string) {
+  return callCompany<{ uid: string }, ApproveEmployeeDriverResult>(
+    client,
+    'approveEmployeeDriver',
+    { uid },
+  );
+}
+
+export function rejectEmployeeDriver(client: Functions, input: RejectEmployeeDriverInput) {
+  return callCompany<RejectEmployeeDriverInput, RejectEmployeeDriverResult>(
+    client,
+    'rejectEmployeeDriver',
+    input,
+  );
+}
+
+export function revokeEmployeeDriver(client: Functions, uid: string, reason: string) {
+  return callCompany<{ uid: string; reason: string }, RevokeEmployeeDriverResult>(
+    client,
+    'revokeEmployeeDriver',
+    { uid, reason },
   );
 }
