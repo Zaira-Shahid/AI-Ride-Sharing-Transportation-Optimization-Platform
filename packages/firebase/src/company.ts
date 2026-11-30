@@ -73,9 +73,27 @@ async function accessOf(user: User): Promise<CompanyConsoleAccess> {
  * finish are resumed when the password is right; an account that already belongs to someone else's
  * product (a passenger, a driver, an employee) is not touched.
  */
-export async function registerCompanyAccount(
+export function registerCompanyAccount(
   client: Client,
   values: Pick<RegistrationFormValues, 'name' | 'email' | 'password' | 'confirmPassword'>,
+): Promise<{ emailVerified: boolean; verificationEmailSent: boolean }> {
+  return registerRolelessAccount(
+    client,
+    values,
+    (claims) => companyConsoleAccess(claims) !== 'refused',
+  );
+}
+
+/**
+ * Creates an account that has no role yet and sends the verification email (the role, if any, comes
+ * later from the server). Shared by the company console and the employee app. A leftover account from
+ * an unfinished attempt is resumed when the password is right, but only if `allowsExistingAccount`
+ * accepts what its token already says; any other account is signed out again and reported as taken.
+ */
+export async function registerRolelessAccount(
+  client: Client,
+  values: Pick<RegistrationFormValues, 'name' | 'email' | 'password' | 'confirmPassword'>,
+  allowsExistingAccount: (claims: unknown) => boolean,
 ): Promise<{ emailVerified: boolean; verificationEmailSent: boolean }> {
   const validation = validateRegistration({ ...values, phone: '' });
   if (!validation.ok) {
@@ -98,7 +116,7 @@ export async function registerCompanyAccount(
   }
 
   try {
-    if (resumed && (await accessOf(user)) === 'refused') {
+    if (resumed && !allowsExistingAccount((await user.getIdTokenResult()).claims)) {
       await signOut(client.auth).catch(() => undefined);
       throw new AuthFlowError('email-in-use', 'An account with this email address already exists.');
     }
@@ -165,7 +183,8 @@ export function plainRefusalMessage(message: string): string {
   return message.replace(/\s*\[\d{3}\]\s*$/, '').trim();
 }
 
-async function callCompany<Input, Output>(
+/** Calls a company function, keeping a refusal's own words (shared with the employee app). */
+export async function callCompany<Input, Output>(
   client: Pick<FirebaseClient, 'functions'>,
   name: string,
   data: Input,

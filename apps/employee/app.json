@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "RideMesh Work",
+    "slug": "ridemesh-employee",
+    "scheme": "ridemesh-employee",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.ridemesh.employee"
+    },
+    "android": {
+      "package": "com.ridemesh.employee"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "RideMesh Work uses your location to show where you are on the map."
+        }
+      ],
+      "expo-font"
+    ]
+  }
+}

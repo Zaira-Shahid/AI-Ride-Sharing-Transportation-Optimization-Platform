@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react.tsx",
-    "./company": "./src/company.ts"
+    "./company": "./src/company.ts",
+    "./employee": "./src/employee.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
