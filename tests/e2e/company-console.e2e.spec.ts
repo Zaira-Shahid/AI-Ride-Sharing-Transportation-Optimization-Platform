@@ -55,9 +55,14 @@ test.describe('an administrator sets up their company', () => {
     for (const key of ['pendingInvitations', 'driverApplications', 'approvedDrivers']) {
       await expect(page.getByTestId(`tile-${key}`)).toContainText('0');
     }
-    await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveCount(
-      1,
-    );
+    // The menu offers exactly the five screens, and no more.
+    await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText([
+      'Overview',
+      'Employees',
+      'Invitations',
+      'Driver applications',
+      'Settings',
+    ]);
     await expect(page.getByText(email)).toBeVisible();
 
     // Entry pages are no longer reachable.

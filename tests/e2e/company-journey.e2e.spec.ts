@@ -65,6 +65,9 @@ test('the company journey: set up, invite, approve a driver, change settings, ma
   page,
   context,
 }) => {
+  // One person's whole journey through seven stages, about a minute and a half on a fast machine,
+  // so it gets more than the shared 90 seconds; a slower machine must not cut it off part-way.
+  test.setTimeout(240_000);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 
   // 1. The founder signs up, verifies and creates the company (the onboarding screens).
