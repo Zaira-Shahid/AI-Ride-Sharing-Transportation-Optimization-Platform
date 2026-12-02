@@ -6,6 +6,7 @@ import * as drivingFromFunctions from '../functions/src/employeeDriving';
 import * as windowFromFunctions from '../functions/src/declineWindow';
 import * as decisionFromFunctions from '../functions/src/driverDecision';
 import * as dashboardFromFunctions from '../functions/src/companyDashboard';
+import * as matchesFromFunctions from '../functions/src/driverMatches';
 import {
   COMPANY_MEMBER_PLATFORM_ROLE as functionsPlatformRole,
   COMPANY_ROLES as functionsCompanyRoles,
@@ -277,5 +278,12 @@ describe('company dashboard: functions and the tenancy package stay aligned', ()
       expect(a.success, JSON.stringify(input)).toBe(b.success);
       if (a.success) expect(a.data).toEqual(b.data);
     }
+  });
+});
+
+describe('driver matches: functions and the tenancy package stay aligned', () => {
+  it('uses the same approximate circle', () => {
+    expect(matchesFromFunctions.APPROXIMATE_RADIUS_METERS).toBe(shared.APPROXIMATE_RADIUS_METERS);
+    expect(matchesFromFunctions.APPROXIMATE_GRID_DEGREES).toBe(shared.APPROXIMATE_GRID_DEGREES);
   });
 });
