@@ -30,6 +30,19 @@ export function wasUnseen(row: NoticeRow, seenUpTo: number): boolean {
   return row.createdAt === null || row.createdAt > seenUpTo;
 }
 
+/**
+ * How many notices the badge shows. Nothing is counted until both the list and what the person last
+ * saw (read back from the device) have arrived, so the badge never flashes a count that is about to
+ * drop.
+ */
+export function unseenToShow(
+  rows: readonly NoticeRow[] | null,
+  seenUpTo: number,
+  seenLoaded: boolean,
+): number {
+  return rows !== null && seenLoaded ? countUnseen(rows, seenUpTo) : 0;
+}
+
 /** The newest notice time, the point the person has seen up to once they have opened the list. */
 export function newestTime(rows: readonly NoticeRow[]): number {
   return rows.reduce((newest, row) => Math.max(newest, row.createdAt ?? 0), 0);

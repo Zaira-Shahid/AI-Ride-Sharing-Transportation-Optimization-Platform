@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { countUnseen, newestTime, seenStorageKey } from './notices';
+import { newestTime, seenStorageKey, unseenToShow } from './notices';
 
 type State = { status: 'loading' } | { status: 'ready'; rows: NoticeRow[] } | { status: 'error' };
 
@@ -80,7 +80,7 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
   const value = useMemo<NoticesValue>(
     () => ({
       state,
-      unseen: rows && seenLoaded ? countUnseen(rows, seenUpTo) : 0,
+      unseen: unseenToShow(rows, seenUpTo, seenLoaded),
       seenUpTo,
       seenLoaded,
       markSeen,

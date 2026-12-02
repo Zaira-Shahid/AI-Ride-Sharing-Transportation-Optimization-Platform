@@ -5,6 +5,7 @@ import {
   formatNoticeTime,
   newestTime,
   noticeHeading,
+  unseenToShow,
   seenStorageKey,
   wasUnseen,
 } from '../apps/employee/src/notices';
@@ -98,6 +99,14 @@ describe('what the person has seen', () => {
     expect(newestTime(rows)).toBe(3_000);
     expect(newestTime([])).toBe(0);
     expect(newestTime([notice({ createdAt: null })])).toBe(0);
+  });
+
+  it('shows no count until the list and the remembered time have both arrived', () => {
+    expect(unseenToShow(null, 0, true)).toBe(0);
+    expect(unseenToShow(rows, 0, false)).toBe(0);
+    expect(unseenToShow(rows, 0, true)).toBe(3);
+    expect(unseenToShow(rows, 2_000, true)).toBe(1);
+    expect(unseenToShow([], 0, true)).toBe(0);
   });
 
   it('keeps one remembered time per person', () => {
