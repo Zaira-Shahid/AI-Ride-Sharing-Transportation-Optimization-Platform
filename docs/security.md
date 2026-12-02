@@ -1328,6 +1328,56 @@ Design: `docs/a5-employee-app-design.md`. Code: `apps/employee`, `packages/fireb
   it cannot be proved without a real device); the Ride screen's map is not covered by the accessibility scan; iOS and Android hardware
   are not available here, only the web build and the Android export.
 
+### What a company driver may know about a ride, and when (module A5b)
+
+Design: `docs/a5-employee-app-design.md`. Code: `functions/src/driverMatches.ts` (the rule, the trimming, the circle and
+`listMyMatches`), `firestore.rules` (`matchedDriverMaySeePlaces`), `apps/employee` (the Drive tab).
+
+**The rule, set by the product owner.** Until the driver has accepted a company match, they see the rider's first name and an
+approximate area only. The exact pickup address and coordinates are revealed when ANY of these is true, and never before:
+
+1. the driver explicitly accepted (`driverDecision.status` is `CONFIRMED`, which is also what a company window of 0 gives);
+2. the decision window ended and the match stands (silence confirms, module A3b): the deadline has passed;
+3. the pickup has started (the ride is no longer `PICKUP_ASSIGNED`).
+
+A company ride with no `driverDecision` at all (matched before windows existed) counts as revealed.
+
+- **Enforced twice, from one rule.** `listMyMatches` leaves the exact pickup out of its answer until the rule holds, and the security
+  rules refuse the matched driver a direct read of the trip document until the same condition holds, so the exact places cannot be
+  read around the function. The response never holds both a circle and the exact pickup; before the reveal it holds no address text
+  and no coordinates of the pickup, no last name and no rider id. A rider reads their own request throughout.
+- **Consumer rides are unchanged.** Only a company ride has a `driverDecision`; for a ride without one the new rule condition is always
+  true, so a consumer driver reads their ride exactly as before. A consumer driver asking for matches gets an empty list. The existing
+  rules tests, the decline tests and the characterization golden files pass unchanged.
+- **The approximate area** is computed on the server from the address text alone (no lookup, no cost, cannot fail): every house, flat,
+  plot and unit number is removed (English and Urdu wording, Latin and Arabic-Indic digits), a full UK postcode is cut back to its
+  district, and what is left is the street, block, sector or landmark, the town and any area-level postcode. A sector such as F-7/2, a
+  block, a phase, or a street whose name contains a number ("Street 5", "5th Avenue") is kept. When only one part is left it is the
+  town; when nothing safe is left the screen says the pickup is shown once the driver accepts. A landmark or building name written
+  into an address is left, because it is neighbourhood-level; the heuristic depends on the address being written the usual way.
+- **The approximate circle** (centre snapped to a grid about 555 m square, radius 500 m) is in the response while the pickup is hidden
+  and a test proves it contains the real point at latitudes from the equator to 70 degrees. It is **not drawn**: the shared map has no
+  circle layer, and adding one would change the map the passenger and driver apps use.
+- **One change to shared code, forced by the rule.** The driver Home lists its passengers by reading each trip document, so a refused read
+  would have hidden the whole list. `subscribeToJourneyPlanStops` now falls back, only when a trip read is refused, to the server's safe
+  view (first name and "Near" plus the area) and looks again every five seconds until the trip opens (the driver accepts, or the
+  window ends). A consumer driver is never refused there, so for them the code path is unchanged (a test checks it).
+- **Driving.** An employee applies, adds a vehicle with seats and is reviewed by their administrator through the A2b functions; the Drive
+  tab follows their membership, driver and vehicle documents live (not applied, needs a vehicle, waiting, rejected with the
+  administrator's reason, approved). Once approved the Today view is the driver Home screen unchanged; Matches shows each ride with a
+  countdown and Accept and Decline (decline asks first). Doing nothing is allowed and the card says so.
+- **Voice plug-in points, built and tested, nothing visible.** Each screen describes what can be done on it as data (an action with a
+  label, phrases, whether it changes anything and whether it needs confirming), and its touch buttons are drawn from that list, so a
+  voice action cannot exist without a touch twin. `announce()` does nothing until module A6 attaches a voice. Nothing is spoken.
+- **Tests.** `tests/driver-matches.test.ts` (32: the trimming with Pakistani, UK and US addresses and edge cases, the circle, the reveal
+  rule), `tests/integration/driver-matches.int.test.ts` (16: each reveal path and the "not yet" case through the function and through the
+  rules, who sees what), `tests/integration/employee-drive.int.test.ts` (13), `tests/employee-drive.test.ts` (30) and
+  `tests/e2e/employee-drive.e2e.spec.ts` (9, including a check on what the server actually sent to the browser).
+- **Known limits.** The approximate circle is not drawn. The matches list refreshes every five seconds, so a window that ends is
+  noticed by the phone's clock at once but the pickup arrives with the next answer from the server (the phone asks straight away).
+  The shared confirmation dialog puts `aria-modal` on an element that does not allow it, which the accessibility scan reports; that is
+  older than this module and is left alone, and the scan of the dialog skips only that one rule.
+
 ## Tests
 
 - `npm test`: input validation, and a parity test that keeps `functions/src/roles.ts` aligned with
