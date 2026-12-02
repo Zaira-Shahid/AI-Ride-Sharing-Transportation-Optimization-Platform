@@ -114,8 +114,14 @@ export async function founderOnOverview(page: Page, companyName: string) {
   return email;
 }
 
-export async function expectNoAccessibilityViolations(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+export async function expectNoAccessibilityViolations(
+  page: Page,
+  options: { disableRules?: string[] } = {},
+) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa'])
+    .disableRules(options.disableRules ?? [])
+    .analyze();
   expect(
     results.violations.map(
       (violation) =>

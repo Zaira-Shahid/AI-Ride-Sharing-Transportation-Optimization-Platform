@@ -33,6 +33,8 @@ export function OptionRow<Value extends string>({
               accessibilityRole="radio"
               accessibilityLabel={option.label}
               accessibilityState={{ checked: selected, disabled }}
+              // The checked state, in the form a browser's accessibility tree reads for a radio.
+              aria-checked={selected}
               disabled={disabled}
               onPress={() => onChange(option.value)}
               style={[
