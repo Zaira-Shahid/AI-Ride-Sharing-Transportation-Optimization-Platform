@@ -9,7 +9,7 @@ import {
 } from '@ridemesh/mobile-auth';
 import { cardSurface, fontSize, fontWeight, spacing } from '@ridemesh/ui';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { formatNoticeTime, noticeHeading, wasUnseen } from '../../src/notices';
 import { useNotices } from '../../src/NoticesProvider';
@@ -18,8 +18,12 @@ import { theme } from '../../src/theme';
 // How often the list looks at the clock again, for "5 minutes ago".
 const NOW_REFRESH_MS = 60_000;
 
-function useNow(): number {
+/** The clock, looked at again every minute and whenever `changed` does, so ages are never stale. */
+function useNow(changed: unknown): number {
   const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+  }, [changed]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), NOW_REFRESH_MS);
     return () => clearInterval(timer);
@@ -56,20 +60,28 @@ function NoticeCard({
 
 /** The person's updates, newest first. What the server tells them about their rides. */
 export default function Updates() {
-  const { state, seenUpTo, markSeen, retry } = useNotices();
-  const now = useNow();
+  const { state, seenUpTo, seenLoaded, markSeen, retry } = useNotices();
+  const now = useNow(state);
   // What the person had seen when they opened the list. The notices newer than that stay marked
   // while the list is on screen, even though opening it counts them as seen. Null while it is closed.
+  const [focused, setFocused] = useState(false);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
-  const latest = useRef(seenUpTo);
-  latest.current = seenUpTo;
 
   useFocusEffect(
     useCallback(() => {
-      setOpenedAt(latest.current);
-      return () => setOpenedAt(null);
+      setFocused(true);
+      return () => {
+        setFocused(false);
+        setOpenedAt(null);
+      };
     }, []),
   );
+
+  // Frozen once per opening, and only after the remembered time has been read, so a list opened in
+  // the first moments after the app starts does not mark everything as new.
+  useEffect(() => {
+    if (focused && seenLoaded && openedAt === null) setOpenedAt(seenUpTo);
+  }, [focused, seenLoaded, openedAt, seenUpTo]);
 
   useEffect(() => {
     if (openedAt !== null && state.status === 'ready') markSeen();
@@ -78,7 +90,7 @@ export default function Updates() {
   return (
     <AuthThemeProvider theme={theme}>
       <AuthFrame theme={theme} insets={false}>
-        <Heading title="Updates" subtitle="What has changed with your rides, newest first." />
+        <Heading title="Your updates" subtitle="What has changed with your rides, newest first." />
         {state.status === 'loading' ? (
           <ActivityIndicator accessibilityLabel="Loading your updates" color={theme.accent} />
         ) : null}

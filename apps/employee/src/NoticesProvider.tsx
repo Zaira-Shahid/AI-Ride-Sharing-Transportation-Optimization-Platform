@@ -20,6 +20,8 @@ interface NoticesValue {
   unseen: number;
   /** The time the person has seen notices up to, in ms since 1970 (0 for nothing yet). */
   seenUpTo: number;
+  /** Whether `seenUpTo` has been read back from the device yet. */
+  seenLoaded: boolean;
   /** Records that the person has now seen everything in the list. */
   markSeen: () => void;
   retry: () => void;
@@ -38,6 +40,9 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
   const uid = user?.uid;
   const [state, setState] = useState<State>({ status: 'loading' });
   const [seenUpTo, setSeenUpTo] = useState(0);
+  // Whether what the person last saw has been read back from the device. Until it has, nothing is
+  // counted as new, so the badge never flashes a count that is about to drop.
+  const [seenLoaded, setSeenLoaded] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -53,32 +58,35 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!uid) return;
+    setSeenLoaded(false);
     AsyncStorage.getItem(seenStorageKey(uid))
       .then((stored) => {
         const time = Number(stored);
-        if (Number.isFinite(time)) setSeenUpTo(time);
+        if (stored !== null && Number.isFinite(time)) setSeenUpTo(time);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setSeenLoaded(true));
   }, [uid]);
 
   const rows = state.status === 'ready' ? state.rows : null;
   const markSeen = useCallback(() => {
-    if (!uid || !rows) return;
+    if (!uid || !rows || !seenLoaded) return;
     const newest = newestTime(rows);
     if (newest <= seenUpTo) return;
     setSeenUpTo(newest);
     AsyncStorage.setItem(seenStorageKey(uid), String(newest)).catch(() => undefined);
-  }, [uid, rows, seenUpTo]);
+  }, [uid, rows, seenUpTo, seenLoaded]);
 
   const value = useMemo<NoticesValue>(
     () => ({
       state,
-      unseen: rows ? countUnseen(rows, seenUpTo) : 0,
+      unseen: rows && seenLoaded ? countUnseen(rows, seenUpTo) : 0,
       seenUpTo,
+      seenLoaded,
       markSeen,
       retry: () => setAttempt((count) => count + 1),
     }),
-    [state, rows, seenUpTo, markSeen],
+    [state, rows, seenUpTo, seenLoaded, markSeen],
   );
   return <NoticesContext.Provider value={value}>{children}</NoticesContext.Provider>;
 }
