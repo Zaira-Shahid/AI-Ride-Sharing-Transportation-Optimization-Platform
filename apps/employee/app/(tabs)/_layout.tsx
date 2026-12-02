@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
+import { DriveProvider, useDrive } from '../../src/DriveProvider';
 import { NoticesProvider, useNotices } from '../../src/NoticesProvider';
 import { tabActiveTint, theme } from '../../src/theme';
 
@@ -15,6 +16,7 @@ function tabIcon(name: IconName) {
 
 function TabsWithBadge() {
   const { unseen } = useNotices();
+  const { openCount } = useDrive();
   return (
     <Tabs
       screenOptions={{
@@ -27,6 +29,16 @@ function TabsWithBadge() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Ride', tabBarIcon: tabIcon('car-outline') }} />
+      <Tabs.Screen
+        name="drive"
+        options={{
+          title: 'Drive',
+          tabBarIcon: tabIcon('speedometer-outline'),
+          ...(openCount > 0 ? { tabBarBadge: openCount } : {}),
+          tabBarAccessibilityLabel:
+            openCount > 0 ? `Drive, ${openCount} waiting for an answer` : 'Drive',
+        }}
+      />
       <Tabs.Screen name="trips" options={{ title: 'Trips', tabBarIcon: tabIcon('time-outline') }} />
       <Tabs.Screen
         name="updates"
@@ -48,7 +60,9 @@ function TabsWithBadge() {
 export default function TabsLayout() {
   return (
     <NoticesProvider>
-      <TabsWithBadge />
+      <DriveProvider>
+        <TabsWithBadge />
+      </DriveProvider>
     </NoticesProvider>
   );
 }
