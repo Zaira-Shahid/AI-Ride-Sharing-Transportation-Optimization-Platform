@@ -4,6 +4,7 @@ import {
   pendingSummary,
   rejectionLabel,
   type DriveInput,
+  type DriveState,
 } from '../apps/employee/src/drive';
 import {
   countdownText,
@@ -341,13 +342,12 @@ describe('voice: actions', () => {
         (a) => a.id,
       ),
     ).toEqual(['ask-for-review']);
-    for (const kind of [
+    const others: DriveState[] = [
       { kind: 'needs-vehicle' },
       { kind: 'approved' },
       { kind: 'waiting', pending: ['DRIVER'] },
-    ] as const) {
-      expect(driveActions(kind, h)).toEqual([]);
-    }
+    ];
+    for (const state of others) expect(driveActions(state, h)).toEqual([]);
   });
 
   it('lists what is on screen, runs one by name, and forgets a screen that has gone', async () => {
