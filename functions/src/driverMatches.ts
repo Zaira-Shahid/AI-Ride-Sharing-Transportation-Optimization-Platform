@@ -68,11 +68,12 @@ const NUMBER_WORD = '(?:\\s*(?:no\\.?|number|#|\\u0646\\u0645\\u0628\\u0631))?';
 // A unit code: 12, 3B, 45-B, 12/3, 7-A/2.
 const CODE = `[A-Za-z]?${D}+[A-Za-z]?(?:[-/][A-Za-z0-9]+)*`;
 
-/** A part that is only a house, flat or plot number ("House 12", "Flat 3B", "H# 12", "#7"). */
-const WHOLE_UNIT = new RegExp(`^${DESIGNATOR}${NUMBER_WORD}[\\s.:#-]*${CODE}$`, 'iu');
 /** A part that is only a number ("12", "12A", "12/3"). It must start with a digit: "F-7" is a sector. */
 const BARE_NUMBER = new RegExp(`^${D}+[A-Za-z]?(?:[-/][A-Za-z0-9]+)*$`, 'u');
-/** A unit at the start of a longer part ("Flat 3B Block C", "House 12 Street 5"). */
+/**
+ * A unit at the start of a part: "Flat 3B Block C" leaves "Block C", and a part that is only a unit
+ * ("House 12", "Flat 3B", "H# 12", "#7") is removed whole.
+ */
 const LEADING_UNIT = new RegExp(`^${DESIGNATOR}${NUMBER_WORD}[\\s.:#-]*${CODE}(?=\\s|$)\\s*`, 'iu');
 /** A house number at the start of a street ("12 Main Boulevard", "221B Baker Street"; not "5th Avenue"). */
 const LEADING_NUMBER = new RegExp(
@@ -96,7 +97,6 @@ export function approximateArea(address: string | null | undefined): string | nu
   const parts: string[] = [];
   for (const raw of address.replace(FULL_UK_POSTCODE, '$1').split(SEPARATORS)) {
     let part = raw.replace(/\s+/g, ' ').trim();
-    if (part === '' || WHOLE_UNIT.test(part) || BARE_NUMBER.test(part)) continue;
     // A leading unit can be followed by a leading number ("Flat 3 12 Main Street"); strip until stable.
     for (let guard = 0; guard < 3; guard += 1) {
       const stripped = part.replace(LEADING_UNIT, '').replace(LEADING_NUMBER, '').trim();
@@ -104,7 +104,7 @@ export function approximateArea(address: string | null | undefined): string | nu
       part = stripped;
     }
     part = part.replace(/^[\s.:#-]+|[\s.:#-]+$/g, '');
-    if (part === '' || WHOLE_UNIT.test(part) || BARE_NUMBER.test(part)) continue;
+    if (part === '' || BARE_NUMBER.test(part)) continue;
     if (parts.at(-1)?.toLowerCase() === part.toLowerCase()) continue;
     parts.push(part);
   }
