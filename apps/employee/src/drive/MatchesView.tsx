@@ -25,6 +25,9 @@ import {
 } from '../voice/actions';
 import { announce } from '../voice/announce';
 
+// One empty list for "nothing yet", so what is built from the rows is not rebuilt on every draw.
+const NO_MATCHES: MatchRow[] = [];
+
 /**
  * The rides the driver has been matched to and has not started. Before they accept, a card shows the
  * rider's first name, an approximate area and the time left; Accept and Decline are offered while the
@@ -38,7 +41,7 @@ export function MatchesView() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [declining, setDeclining] = useState<MatchRow | null>(null);
 
-  const rows = matches.status === 'ready' ? matches.rows : [];
+  const rows = matches.status === 'ready' ? matches.rows : NO_MATCHES;
 
   const answer = async (work: () => Promise<unknown>, tripId: string) => {
     setFailure(null);
