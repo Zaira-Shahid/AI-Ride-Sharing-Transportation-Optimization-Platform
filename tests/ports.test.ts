@@ -64,6 +64,7 @@ describe('the ports the tests use', () => {
       driver: 18_082,
       admin: 13_000,
       corporate: 13_001,
+      employee: 18_083,
     });
   });
 
@@ -73,6 +74,7 @@ describe('the ports the tests use', () => {
       // Expo's default, the emulator hub, logging, event and task emulators, and the UI's own ports.
       8081,
       8082,
+      8083,
       // The admin console's own dev port, and the company console's.
       3000,
       3001,

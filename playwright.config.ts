@@ -76,6 +76,13 @@ export default defineConfig({
       env: placesEnv,
     },
     {
+      command: `npm run web --workspace @ridemesh/employee -- --port ${TEST_PORTS.employee}`,
+      url: `http://localhost:${TEST_PORTS.employee}`,
+      timeout: 180_000,
+      reuseExistingServer: false,
+      env: placesEnv,
+    },
+    {
       // The admin console. Its own dev script fixes port 3000, so Next is started directly, and these
       // variables win over any .env.local a developer has (which points at the real project).
       command: `npx next dev --port ${TEST_PORTS.admin}`,

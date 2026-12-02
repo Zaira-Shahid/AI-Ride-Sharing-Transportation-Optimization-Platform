@@ -1,12 +1,14 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import {
   SCROLLS_SIDEWAYS,
+  callAs,
+  newcomer,
   expectNoAccessibilityViolations,
   founderOnOverview,
   open,
   signIn,
 } from './company-console-support';
-import { createAccount, functionsUrl, signInIdToken, uniqueEmail } from './helpers';
+import { functionsUrl, signInIdToken } from './helpers';
 
 // The company journey (apps/corporate, module A4b): an administrator creates the company, invites
 // colleagues, approves a driver, changes settings and manages people, all in a real browser against
@@ -18,26 +20,6 @@ test.use({ ...devices['Desktop Chrome'] });
 
 let counter = 0;
 const plate = () => `E2E-${Date.now() % 100000}-${counter++}`;
-
-/** Calls a real function as a signed-in person, the way the employee app will. */
-async function callAs(email: string, name: string, data: unknown = {}) {
-  const idToken = await signInIdToken(email);
-  const response = await fetch(`${functionsUrl}/${name}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${idToken}` },
-    body: JSON.stringify({ data }),
-  });
-  const body = (await response.json()) as { result?: unknown; error?: { message: string } };
-  expect(response.ok, JSON.stringify(body)).toBe(true);
-  return body.result;
-}
-
-/** A verified account with no company yet, ready to be invited. */
-async function newcomer(prefix: string, name: string) {
-  const email = uniqueEmail(prefix);
-  await createAccount(email, null, true, name);
-  return email;
-}
 
 async function goTo(page: Page, item: string) {
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: item }).click();

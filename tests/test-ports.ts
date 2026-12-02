@@ -13,4 +13,6 @@ export const TEST_PORTS = {
   admin: 3000 + TEST_PORT_OFFSET,
   /** The company console (Next.js), whose usual dev port is 3001. */
   corporate: 3001 + TEST_PORT_OFFSET,
+  /** The employee app's Expo web server, whose usual port is 8083. */
+  employee: 8083 + TEST_PORT_OFFSET,
 } as const;

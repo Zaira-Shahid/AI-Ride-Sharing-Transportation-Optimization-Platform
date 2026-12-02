@@ -1,7 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { TEST_PORTS } from '../test-ports';
-import { PASSWORD, apiKey, authEmulator, projectId, uniqueEmail } from './helpers';
+import {
+  PASSWORD,
+  apiKey,
+  authEmulator,
+  createAccount,
+  functionsUrl,
+  projectId,
+  signInIdToken,
+  uniqueEmail,
+} from './helpers';
 
 // What the company console's browser specs share (modules A4a and A4b): opening a page once React has
 // taken it over, signing up and in, the verification link, and the accessibility scan.
@@ -114,4 +123,38 @@ export async function expectNoAccessibilityViolations(page: Page) {
     ),
     'accessibility violations',
   ).toEqual([]);
+}
+
+/**
+ * Calls a real function as a signed-in person, the way the apps do. The Functions emulator can still
+ * be loading its functions when the first test of a run starts (it answers with plain text then), so
+ * a reply that is not JSON is retried for up to half a minute.
+ */
+export async function callAs(email: string, name: string, data: unknown = {}) {
+  const idToken = await signInIdToken(email);
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(`${functionsUrl}/${name}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ data }),
+    });
+    const text = await response.text();
+    let body: { result?: unknown; error?: { message: string } };
+    try {
+      body = JSON.parse(text) as typeof body;
+    } catch {
+      if (attempt >= 30) throw new Error(`${name} did not answer with JSON: ${text.slice(0, 200)}`);
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      continue;
+    }
+    expect(response.ok, text).toBe(true);
+    return body.result;
+  }
+}
+
+/** A verified account with no company yet, ready to be invited. */
+export async function newcomer(prefix: string, name: string) {
+  const email = uniqueEmail(prefix);
+  await createAccount(email, null, true, name);
+  return email;
 }
