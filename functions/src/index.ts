@@ -10,6 +10,7 @@ import {
   confirmMatchedRider as confirmCompanyRider,
   declineMatchedRider as declineCompanyRider,
 } from './driverDecision.js';
+import { listMyMatches as listCompanyMatches } from './driverMatches.js';
 import { actingCaller } from './employeeActing.js';
 import {
   deleteEmployeeAccount,
@@ -652,6 +653,15 @@ export const declineMatchedRider = onCall(async (request) =>
     },
     await actingCaller(getFirestore(), companyCallerOf(request), 'DRIVER', 'ongoing'),
     request.data,
+  ),
+);
+
+// A company driver's matches before they have accepted: the rider's first name and an approximate area,
+// and the exact pickup only once it may be shown (module A5b, functions/src/driverMatches.ts).
+export const listMyMatches = onCall(async (request) =>
+  listCompanyMatches(
+    { firestore: getFirestore() },
+    await actingCaller(getFirestore(), companyCallerOf(request), 'DRIVER', 'ongoing'),
   ),
 );
 
