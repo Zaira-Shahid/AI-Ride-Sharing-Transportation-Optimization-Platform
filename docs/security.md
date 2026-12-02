@@ -1293,6 +1293,41 @@ Settings screens), `packages/firebase/src/company.ts` (one wrapper per company f
   company whose only administrator wants to leave must first make someone else an administrator. Work sites and voice defaults are
   not part of A4.
 
+### The employee app, first part (module A5a)
+
+Design: `docs/a5-employee-app-design.md`. Code: `apps/employee`, `packages/firebase/src/employee.ts` (imported as
+`@ridemesh/firebase/employee`, not from the package index, so the passenger and driver bundles do not change).
+
+- **Who gets in.** The app reads the signed token (`employeeAppAccess`): a company member (an ordinary employee or an administrator, who
+  may commute too) gets the tabs; an account with no role yet is still joining and sees only the join screen; a passenger, a driver,
+  platform staff or a half-set token is signed out at sign-in with "This account cannot be used in this app.", and an account that is
+  given another role while it is signing up gets the same words on a screen of its own. This decides what to draw; it is not the access
+  control, which stays on the server.
+- **An employee is never given a consumer role.** Sign-up creates an account with no role and sends the verification email; the
+  invitation, checked on the server, is what makes someone an employee. An existing passenger, driver or staff account cannot be
+  signed up again, is not touched, and is signed out with the generic "already exists" message.
+- **Joining.** The code, name and phone go to the existing `acceptInvitation`. A wrong, used, revoked or expired code is refused in the
+  same words every time; a live code used with the wrong email address says so, because the person holds the code. The server's own
+  words reach the screen, with the HTTP status the Firebase client adds stripped.
+- **What the screens read.** An employee reads only their own notices (the query filters on `recipientId`, the field the rule checks;
+  asking for anyone else's, or for all of them, is refused), their own profile and their own company's name. Updates are an in-app list
+  built from the notices the server already writes. The server does not let a client mark a notice read, so "seen" is a time kept on
+  the device; until it has been read back nothing is counted as new, so the badge never flashes a count that is about to drop.
+- **Company rides only.** The Ride tab is the passenger screen, unchanged. A browser test checks that the stored request carries the
+  employee's company and that no fare or price appears anywhere on the way.
+- **Data rights.** Export and account deletion use the functions built in A2c, with wording for employees: the company never sees
+  where you go, a ride in progress or being the only administrator of a company with other members blocks deletion (the server's
+  refusal is shown as written), and the company keeps a membership record without your name or email.
+- **Nothing shared was changed.** `apps/passenger`, `apps/driver` and `apps/admin` have an empty diff. The only edits to a shared package
+  are additive exports from `packages/mobile-auth` (the building blocks, the brand mark and the role-neutral privacy helpers). The
+  lockfile gained the new workspace only: no existing dependency changed version.
+- **Tests.** `tests/employee-app.test.ts` and `packages/firebase/src/employee.test.ts` (unit), `tests/integration/employee-client.int.test.ts`
+  (22, the wrappers against the real functions, rules and emulators) and `tests/e2e/employee-app.e2e.spec.ts` (17, in the Expo web build, with the
+  accessibility scan and a keyboard-only sign-in).
+- **Known limits.** There is no Drive tab yet (module A5b); phone push notifications are deferred (no app registers a device token and
+  it cannot be proved without a real device); the Ride screen's map is not covered by the accessibility scan; iOS and Android hardware
+  are not available here, only the web build and the Android export.
+
 ## Tests
 
 - `npm test`: input validation, and a parity test that keeps `functions/src/roles.ts` aligned with
