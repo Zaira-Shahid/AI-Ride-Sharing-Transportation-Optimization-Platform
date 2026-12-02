@@ -126,6 +126,9 @@ describe('formatNoticeTime', () => {
   it('says yesterday, then gives the date', () => {
     expect(formatNoticeTime(ago(24 * HOUR), now)).toBe('Yesterday');
     expect(formatNoticeTime(ago(47 * HOUR), now)).toBe('Yesterday');
+    // From two days back it is a date, not "yesterday".
+    expect(formatNoticeTime(ago(48 * HOUR), now)).toBe('28 Nov 2026');
+    expect(formatNoticeTime(ago(60 * HOUR), now)).toBe('28 Nov 2026');
     expect(formatNoticeTime(Date.UTC(2026, 10, 20, 23, 30), now)).toBe('20 Nov 2026');
   });
 });
