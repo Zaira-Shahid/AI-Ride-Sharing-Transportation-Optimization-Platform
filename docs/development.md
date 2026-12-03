@@ -190,15 +190,17 @@ source.
 emulators.** Everything the tests start (the two Expo web servers, the admin console and the Firebase emulators) listens
 on the usual port plus 10000:
 
-| What               | Your own (`npm run emulators`, `expo start`)     | The tests |
-| ------------------ | ------------------------------------------------ | --------- |
-| Passenger web app  | 8081                                             | 18081     |
-| Driver web app     | 8081 (or the next free one)                      | 18082     |
-| Admin console      | 3000 (`npm run dev --workspace @ridemesh/admin`) | 13000     |
-| Auth emulator      | 9099                                             | 19099     |
-| Firestore emulator | 8080                                             | 18080     |
-| Functions emulator | 5001                                             | 15001     |
-| Emulator UI        | 4000                                             | (none)    |
+| What               | Your own (`npm run emulators`, `expo start`)         | The tests |
+| ------------------ | ---------------------------------------------------- | --------- |
+| Passenger web app  | 8081                                                 | 18081     |
+| Driver web app     | 8081 (or the next free one)                          | 18082     |
+| Admin console      | 3000 (`npm run dev --workspace @ridemesh/admin`)     | 13000     |
+| Company console    | 3001 (`npm run dev --workspace @ridemesh/corporate`) | 13001     |
+| Employee web app   | 8083 (`npm run web --workspace @ridemesh/employee`)  | 18083     |
+| Auth emulator      | 9099                                                 | 19099     |
+| Firestore emulator | 8080                                                 | 18080     |
+| Functions emulator | 5001                                                 | 15001     |
+| Emulator UI        | 4000                                                 | (none)    |
 
 The emulators for the tests are configured in `firebase.test.json` (a copy of `firebase.json` with
 these ports, no UI, and the functions' build folder ignored so that someone else rebuilding the
@@ -221,6 +223,25 @@ Next allows one dev server per build folder, so the admin console under test bui
 `next dev`. The admin specs share the emulators with every other spec, so one that checks what the
 whole network looks like (`live-map.e2e.spec.ts`) first clears the other open trips and active
 journeys and seeds its own.
+
+### Known fragilities in the end-to-end suite
+
+These are assumptions in existing specs that hold today and break if a new spec disturbs them. They are written down so the
+next person does not lose a day to them. None has been changed, because the specs belong to the passenger app's tests.
+
+- **`estimate.e2e.spec.ts` assumes the matching trigger is still cold.** It looks for a trip card labelled "Requested" and fails if
+  the trip has already moved on to "Finding a ride" (the estimate on the card is correct; only the label differs). That only holds while
+  no earlier spec has made a ride request, because the first request in a run pays the function's cold start. Playwright runs files
+  alphabetically, so a new spec that makes a ride request and sorts before `estimate` breaks it. The employee app's specs are named
+  `work-*` for this reason and say so at the top. A lasting fix is to accept either label in that spec; it is planned as its own small
+  change.
+- **`phase3-request.e2e.spec.ts` decodes every trip request in the database and cannot read an array field.** A spec that leaves a trip
+  behind with an array on it (a declined ride carries `declinedJourneyIds`) breaks it. A spec that seeds or changes trips should delete
+  what it made when it finishes (`work-drive.e2e.spec.ts` does).
+- **Several specs list `tripRequests?pageSize=300` and filter by passenger.** That is fine today (the whole run holds about thirty trips) but
+  would miss a trip if a run ever held more than 300.
+- **Seeded rides should already carry an estimate** (`estimatedDistance` and `estimatedDuration`), or the estimating trigger queues them for
+  the shared, rate-limited route lookups that the specs running next depend on.
 
 ### Map tiles (OpenStreetMap)
 
