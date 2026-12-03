@@ -88,7 +88,22 @@ function toValue(value: Plain): Record<string, unknown> {
   };
 }
 
+// Everything this file puts in the database for a test, removed again afterwards. The other end-to-end
+// specs read whole collections (for example every trip request) and one of them cannot read an array
+// field, so a ride left behind (a declined one carries `declinedJourneyIds`) would break them.
+const seeded: string[] = [];
+
+test.afterEach(async () => {
+  for (const path of seeded.splice(0)) {
+    await fetch(`${firestoreDocs}/${path}`, {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer owner' },
+    }).catch(() => undefined);
+  }
+});
+
 async function writeDocument(path: string, data: { [key: string]: Plain }, merge = false) {
+  if (!merge) seeded.push(path);
   const mask = merge
     ? `?${Object.keys(data)
         .map((key) => `updateMask.fieldPaths=${encodeURIComponent(key)}`)
@@ -154,6 +169,10 @@ async function seedMatch(
     matchedJourneyId: journeyId,
     assignedPlanId: planId,
     status: 'PICKUP_ASSIGNED',
+    // Already estimated, so the estimating trigger leaves it alone: a seeded ride must not queue for the
+    // (shared, rate-limited) route lookups that the specs which run next depend on.
+    estimatedDistance: 1_000,
+    estimatedDuration: 300,
     origin: {
       latitude: 33.70123,
       longitude: 73.04567,

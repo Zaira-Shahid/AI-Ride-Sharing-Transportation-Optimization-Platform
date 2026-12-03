@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { themes } from '../packages/ui/src/tokens';
 import { validateJoin } from '../apps/employee/src/join';
 import {
   countUnseen,
@@ -10,6 +11,7 @@ import {
   wasUnseen,
 } from '../apps/employee/src/notices';
 import { employeeDeleteDialogMessage, employeePrivacyNotes } from '../apps/employee/src/privacy';
+import { ACCESSIBLE_DANGER, theme } from '../apps/employee/src/theme';
 import type { NoticeRow } from '../packages/firebase/src/employee';
 
 // The employee app's own logic (module A5a, docs/a5-employee-app-design.md), as plain functions: what
@@ -157,5 +159,37 @@ describe('the privacy section', () => {
     expect(message).toContain('permanently deletes');
     expect(message).toContain('cannot be undone');
     expect(message).toContain('without your name or email');
+  });
+});
+
+// Error text is small, so it needs 4.5:1 (WCAG AA) on the app's background and cards.
+function luminance(hex: string): number {
+  const channel = (offset: number) => {
+    const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+const contrast = (a: string, b: string) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light! + 0.05) / (dark! + 0.05);
+};
+
+describe('the employee app theme', () => {
+  it('draws error text in a red that is readable on its background and its cards', () => {
+    expect(theme.danger).toBe(ACCESSIBLE_DANGER);
+    expect(contrast(theme.danger, theme.background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(theme.danger, theme.surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('is below the standard with the shared red, which is why the app has its own', () => {
+    expect(contrast(themes.light.danger, themes.light.background)).toBeLessThan(4.5);
+  });
+
+  it('changes nothing else of the shared light theme', () => {
+    const { danger: ownDanger, ...rest } = theme;
+    const { danger: sharedDanger, ...shared } = themes.light;
+    expect(rest).toEqual(shared);
+    expect(ownDanger).not.toBe(sharedDanger);
   });
 });
