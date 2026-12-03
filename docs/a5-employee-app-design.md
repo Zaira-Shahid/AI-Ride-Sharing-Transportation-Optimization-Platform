@@ -186,6 +186,20 @@ the decline confirmation, the countdown and the query filters.
 | Browser tests of the decline window depend on timing                                        | The deadline is seeded far ahead or already past, never waited for                                                                          |
 | Tests cannot cover a real phone                                                             | Stated plainly in the report; the Android export proves it compiles                                                                         |
 
+## 13. As built (modules A5a and A5b)
+
+Built as designed, with these differences:
+
+- **Matches privacy was tightened by the product owner after review.** Before the driver accepts, the Matches view and the driver Home
+  show the rider's first name and an approximate area; the exact pickup and coordinates are revealed when the driver accepts, or the
+  window ends and the match stands, or the pickup has started. So A5b added one function, `listMyMatches`, and one condition to the trip
+  read rule (company rides only), which the design had said it would not.
+- The driver Home's list of passengers needed one small change to shared code (a fallback to the server's safe view when a trip read
+  is refused); see docs/security.md.
+- An approximate circle is returned by the server but not drawn, because the shared map has no circle layer.
+- Matches is a switch inside the Drive tab (Today or Matches), with a count on the tab, as agreed.
+- The lockfile gained the new workspace only; no existing dependency changed version.
+
 ## 12. Questions for review
 
 1. **What is the app called?** `APP_DISPLAY_NAMES` has passenger, driver, admin and company. I would use "RideMesh Work", with the bundle identifiers

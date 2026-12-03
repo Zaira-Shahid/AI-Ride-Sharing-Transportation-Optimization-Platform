@@ -96,6 +96,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Whether the matched driver may read this ride's exact places (module A5b). A company ride (the only
+    // kind that has a `driverDecision`) is closed to its matched driver until the driver has accepted,
+    // or the decision window has ended and the match stands, or the pickup has started; until then the
+    // driver learns about it only through the listMyMatches function (a first name and an approximate
+    // area). A consumer ride has no `driverDecision`, so for it this is always true and nothing changes.
+    function matchedDriverMaySeePlaces(trip) {
+      return !('driverDecision' in trip)
+          || trip.driverDecision.status == 'CONFIRMED'
+          || request.time >= trip.driverDecision.deadline
+          || trip.status != 'PICKUP_ASSIGNED';
+    }
+
     // A passenger's trip request. The document ID is generated, so ownership comes from passengerId.
     // Only server functions create or change it (Module 3.7). It holds exact pickup and destination
     // coordinates of a private person, so only the passenger who made it, or the driver it has been
@@ -105,7 +117,8 @@ service cloud.firestore {
     match /tripRequests/{tripId} {
       allow read: if isVerified()
                   && ((request.auth.uid == resource.data.passengerId && actsAsPassenger())
-                      || (request.auth.uid == resource.data.matchedDriverId && actsAsDriver()));
+                      || (request.auth.uid == resource.data.matchedDriverId && actsAsDriver()
+                          && matchedDriverMaySeePlaces(resource.data)));
       allow write: if false;
     }
 

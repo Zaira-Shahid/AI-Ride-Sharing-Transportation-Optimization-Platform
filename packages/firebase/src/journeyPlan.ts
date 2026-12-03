@@ -9,6 +9,8 @@ import {
   query,
   where,
 } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { getErrorCode } from './auth-errors';
 import type { FirebaseClient } from './client';
 
 /** One stop of a matched journey's plan (Module 6.9's stop order), with what the driver needs to see. */
@@ -90,6 +92,49 @@ function readRequestFacts(data: Record<string, unknown> | undefined): RequestFac
   };
 }
 
+// A company driver may not read a ride's exact places until they have accepted it (module A5b, the
+// matchedDriverMaySeePlaces rule in firestore.rules), so reading that trip is refused for a while. The
+// driver still sees who is coming: the server's own safe view of the match (a first name and an
+// approximate area) stands in for it, and the trip is read again every few seconds until it can be
+// (the window may end, or the driver may accept). A consumer driver is never refused here, so for
+// them none of this runs.
+const WITHHELD_RETRY_MS = 5_000;
+const WITHHELD_SHARE_MS = 1_500;
+
+interface WithheldMatch {
+  tripId: string;
+  riderFirstName: string;
+  area: string;
+  pickup?: { address: string };
+}
+
+async function withheldFacts(
+  client: PlanClient,
+  requestId: string,
+  matches: () => Promise<WithheldMatch[]>,
+): Promise<RequestFacts> {
+  const unknown: RequestFacts = {
+    passengerName: 'Passenger',
+    origin: null,
+    destination: null,
+    status: 'PICKUP_ASSIGNED',
+  };
+  if (!client.functions) return unknown;
+  try {
+    const match = (await matches()).find((candidate) => candidate.tripId === requestId);
+    if (!match) return unknown;
+    return {
+      ...unknown,
+      passengerName: match.riderFirstName,
+      origin: match.pickup?.address ?? `Near ${match.area}`,
+    };
+  } catch {
+    return unknown;
+  }
+}
+
+type PlanClient = Pick<FirebaseClient, 'firestore'> & Partial<Pick<FirebaseClient, 'functions'>>;
+
 function buildStops(entries: StopEntry[], facts: Map<string, RequestFacts>): JourneyPlanStop[] {
   return entries.map((entry) => {
     const request = facts.get(entry.requestId);
@@ -111,7 +156,7 @@ function buildStops(entries: StopEntry[], facts: Map<string, RequestFacts>): Jou
  * shape as the other subscribeTo* helpers.
  */
 export function subscribeToJourneyPlanStops(
-  client: Pick<FirebaseClient, 'firestore'>,
+  client: PlanClient,
   journeyId: string,
   onChange: (snapshot: JourneyPlanStopsSnapshot) => void,
   onError: (error: unknown) => void,
@@ -129,19 +174,64 @@ export function subscribeToJourneyPlanStops(
     onChange({ status: 'ready', stops: buildStops(stopEntries, facts) });
   }
 
-  function watchRequests(requestIds: string[]): void {
-    for (const unsubscribe of requestUnsubscribes) unsubscribe();
-    facts.clear();
-    requestUnsubscribes = requestIds.map((requestId) =>
-      onSnapshot(
+  // One answer from the server, shared by every ride that is withheld at the same moment.
+  let sharedMatches: { at: number; promise: Promise<WithheldMatch[]> } | null = null;
+  function currentMatches(): Promise<WithheldMatch[]> {
+    if (!client.functions) return Promise.resolve([]);
+    if (sharedMatches && Date.now() - sharedMatches.at < WITHHELD_SHARE_MS) {
+      return sharedMatches.promise;
+    }
+    const call = httpsCallable<Record<string, never>, { matches: WithheldMatch[] }>(
+      client.functions,
+      'listMyMatches',
+    );
+    const promise = call({}).then((result) => result.data.matches);
+    sharedMatches = { at: Date.now(), promise };
+    return promise;
+  }
+
+  function watchRequest(requestId: string): () => void {
+    let unsubscribeDocument: () => void = () => undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+
+    const showWithheld = async (): Promise<void> => {
+      const withheld = await withheldFacts(client, requestId, currentMatches);
+      if (closed) return;
+      facts.set(requestId, withheld);
+      emit();
+      timer = setTimeout(() => {
+        if (!closed) start();
+      }, WITHHELD_RETRY_MS);
+    };
+
+    const start = (): void => {
+      unsubscribeDocument = onSnapshot(
         doc(client.firestore, 'tripRequests', requestId),
         (snapshot) => {
           facts.set(requestId, readRequestFacts(snapshot.data()));
           emit();
         },
-        onError,
-      ),
-    );
+        (error) => {
+          if (closed) return;
+          if (getErrorCode(error) === 'permission-denied') void showWithheld();
+          else onError(error);
+        },
+      );
+    };
+
+    start();
+    return () => {
+      closed = true;
+      unsubscribeDocument();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }
+
+  function watchRequests(requestIds: string[]): void {
+    for (const unsubscribe of requestUnsubscribes) unsubscribe();
+    facts.clear();
+    requestUnsubscribes = requestIds.map(watchRequest);
   }
 
   const unsubscribeJourney = onSnapshot(

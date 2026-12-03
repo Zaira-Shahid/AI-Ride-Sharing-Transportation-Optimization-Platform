@@ -26,6 +26,12 @@ import {
 // invitations are set up through the real functions, because the company console has its own journey.
 // See docs/a5-employee-app-design.md.
 
+// File name: "work-" (the app is "RideMesh Work") also keeps this spec after the passenger and driver ones, which
+// Playwright runs in alphabetical order. The existing passenger spec `estimate.e2e.spec.ts` assumes no
+// ride request has been made yet in the run (it looks for a trip still labelled "Requested", which only
+// holds while the matching trigger is cold), and a spec that makes one before it breaks that assumption.
+// The assumption is the passenger spec's; it is reported rather than edited here.
+
 const APP_URL = `http://localhost:${TEST_PORTS.employee}`;
 const APP_NAME = 'RideMesh Work';
 const REFUSAL = 'This account cannot be used in this app.';

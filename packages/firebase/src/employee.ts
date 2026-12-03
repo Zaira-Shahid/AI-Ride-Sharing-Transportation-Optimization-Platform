@@ -2,8 +2,22 @@ import {
   parseCompanyClaims,
   type AcceptInvitationInput,
   type AcceptInvitationResult,
+  type ApplyToDriveResult,
+  type ConfirmMatchedRiderResult,
+  type DeclineMatchedRiderResult,
+  type ListMyMatchesResult,
 } from '@ridemesh/tenancy';
-import { validateLogin, type LoginFormValues, type RegistrationFormValues } from '@ridemesh/types';
+import {
+  validateLogin,
+  type LoginFormValues,
+  type RegistrationFormValues,
+  type RequestReviewResult,
+  type ReviewTarget,
+  type SaveVehicleInput,
+  type SaveVehicleResult,
+  type SetVehicleCapacityInput,
+  type SetVehicleCapacityResult,
+} from '@ridemesh/types';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import {
   collection,
@@ -165,3 +179,116 @@ export function subscribeToNotices(
     onError,
   );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Driving: applying, the vehicle, and review
+
+type Functions = Pick<FirebaseClient, 'functions'>;
+
+/** Tells the company the employee wants to drive. Safe to repeat. */
+export function applyToDrive(client: Functions) {
+  return callCompany<Record<string, never>, ApplyToDriveResult>(client, 'applyToDrive', {});
+}
+
+export function saveEmployeeVehicle(client: Functions, input: SaveVehicleInput) {
+  return callCompany<SaveVehicleInput, SaveVehicleResult>(client, 'saveEmployeeVehicle', input);
+}
+
+export function setEmployeeVehicleCapacity(client: Functions, input: SetVehicleCapacityInput) {
+  return callCompany<SetVehicleCapacityInput, SetVehicleCapacityResult>(
+    client,
+    'setEmployeeVehicleCapacity',
+    input,
+  );
+}
+
+/** Asks the administrator to look again at a driver profile or vehicle that was rejected. */
+export function requestEmployeeDriverReview(client: Functions, target: ReviewTarget) {
+  return callCompany<{ target: ReviewTarget }, RequestReviewResult>(
+    client,
+    'requestEmployeeDriverReview',
+    { target },
+  );
+}
+
+/** What the signed-in employee's own membership says about driving. */
+export interface MembershipData {
+  /** The administrator's permission to drive. */
+  canDrive: boolean;
+  /** Whether the employee has applied and is waiting for a decision. */
+  driverRequested: boolean;
+}
+
+/**
+ * Follows the signed-in employee's own membership document live (a member may read their own).
+ * Calls `onChange(null)` when there is none, for example for someone who has not joined a company.
+ */
+export function subscribeToMembership(
+  client: Pick<FirebaseClient, 'auth' | 'firestore'>,
+  onChange: (membership: MembershipData | null) => void,
+  onError: (error: unknown) => void,
+): () => void {
+  let stop: () => void = () => undefined;
+  let closed = false;
+  const user = client.auth.currentUser;
+  if (!user) {
+    onChange(null);
+    return stop;
+  }
+  user
+    .getIdTokenResult()
+    .then((token) => {
+      if (closed) return;
+      const claims = parseCompanyClaims(token.claims);
+      if (!claims) {
+        onChange(null);
+        return;
+      }
+      stop = onSnapshot(
+        doc(client.firestore, 'companies', claims.companyId, 'members', user.uid),
+        (snapshot) =>
+          onChange(
+            snapshot.exists()
+              ? {
+                  canDrive: snapshot.get('canDrive') === true,
+                  driverRequested: snapshot.get('driverRequestedAt') != null,
+                }
+              : null,
+          ),
+        onError,
+      );
+    })
+    .catch(onError);
+  return () => {
+    closed = true;
+    stop();
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Matches
+
+/**
+ * The rides the signed-in company driver has been matched to and has not started: the rider's first
+ * name and an approximate area before the driver has accepted, and the exact pickup only once it may
+ * be shown (see functions/src/driverMatches.ts).
+ */
+export function listMyMatches(client: Functions) {
+  return callCompany<Record<string, never>, ListMyMatchesResult>(client, 'listMyMatches', {});
+}
+
+/** Accepts a match, which ends its window and reveals the pickup. Safe to repeat. */
+export function acceptMatch(client: Functions, tripId: string) {
+  return callCompany<{ tripId: string }, ConfirmMatchedRiderResult>(client, 'confirmMatchedRider', {
+    tripId,
+  });
+}
+
+/** Declines a match inside its window: the rider is told and finds another driver. */
+export function declineMatch(client: Functions, tripId: string) {
+  return callCompany<{ tripId: string }, DeclineMatchedRiderResult>(client, 'declineMatchedRider', {
+    tripId,
+  });
+}
+
+export type { ListMyMatchesResult, MatchDecision, MatchRow } from '@ridemesh/tenancy';
