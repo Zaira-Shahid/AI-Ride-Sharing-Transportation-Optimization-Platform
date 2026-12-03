@@ -1322,7 +1322,7 @@ Design: `docs/a5-employee-app-design.md`. Code: `apps/employee`, `packages/fireb
   are additive exports from `packages/mobile-auth` (the building blocks, the brand mark and the role-neutral privacy helpers). The
   lockfile gained the new workspace only: no existing dependency changed version.
 - **Tests.** `tests/employee-app.test.ts` and `packages/firebase/src/employee.test.ts` (unit), `tests/integration/employee-client.int.test.ts`
-  (22, the wrappers against the real functions, rules and emulators) and `tests/e2e/employee-app.e2e.spec.ts` (17, in the Expo web build, with the
+  (22, the wrappers against the real functions, rules and emulators) and `tests/e2e/work-app.e2e.spec.ts` (17, in the Expo web build, with the
   accessibility scan and a keyboard-only sign-in).
 - **Known limits.** There is no Drive tab yet (module A5b); phone push notifications are deferred (no app registers a device token and
   it cannot be proved without a real device); the Ride screen's map is not covered by the accessibility scan; iOS and Android hardware
@@ -1372,7 +1372,7 @@ A company ride with no `driverDecision` at all (matched before windows existed) 
 - **Tests.** `tests/driver-matches.test.ts` (32: the trimming with Pakistani, UK and US addresses and edge cases, the circle, the reveal
   rule), `tests/integration/driver-matches.int.test.ts` (16: each reveal path and the "not yet" case through the function and through the
   rules, who sees what), `tests/integration/employee-drive.int.test.ts` (13), `tests/employee-drive.test.ts` (30) and
-  `tests/e2e/employee-drive.e2e.spec.ts` (9, including a check on what the server actually sent to the browser).
+  `tests/e2e/work-drive.e2e.spec.ts` (9, including a check on what the server actually sent to the browser).
 - **Known limits.** The approximate circle is not drawn. The matches list refreshes every five seconds, so a window that ends is
   noticed by the phone's clock at once but the pickup arrives with the next answer from the server (the phone asks straight away).
   The shared confirmation dialog puts `aria-modal` on an element that does not allow it, which the accessibility scan reports; that is
