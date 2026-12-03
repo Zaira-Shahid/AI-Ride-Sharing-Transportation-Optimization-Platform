@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { PrivacySection } from '../../src/PrivacySection';
 import { theme } from '../../src/theme';
+import { VoiceSection } from '../../src/voice/VoiceSection';
 
 type FieldErrors = Partial<Record<ProfileField, string>>;
 
@@ -186,6 +187,8 @@ export default function Profile() {
           <SecondaryButton label="Try again" onPress={profile.retry} />
         </>
       ) : null}
+
+      <VoiceSection />
 
       {profile.status !== 'loading' ? <PrivacySection /> : null}
 
