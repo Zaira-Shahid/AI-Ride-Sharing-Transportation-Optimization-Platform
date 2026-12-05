@@ -1,6 +1,6 @@
 # A6 design note: voice for the employee app
 
-Status: draft for review. Nothing in this note is built. It follows the plan in `docs/product-architecture.md` (section 6) and the
+Status: reviewed. A6b (spoken output) is built (section 14); the spike (A6a) and voice input (A6c) are not. It follows the plan in `docs/product-architecture.md` (section 6) and the
 requirements V1 to V5 in `docs/product-a-corporate-requirements.md`, and plugs into the seam built in module A5b (section 3 below).
 
 ## 1. What A6 delivers
@@ -227,3 +227,29 @@ Go. Lockfile changes are additive only (no existing version moves), as agreed fo
 7. **Spoken updates default to off** until the person turns them on, with captions always on. Agreed, or should they start on?
 8. **Which events are spoken** (the table in section 4), and is "read my updates" and "what's my ride" the right pair of reading commands?
 9. **Builds:** local development builds only, no cloud build service. Agreed?
+
+## 14. As built: A6b, spoken output
+
+Review answers that apply: iOS recognition is not verified and treated as unavailable; recognition stays off in the web build and
+spoken output stays on; push-to-talk only (A6c); spoken updates default to off with captions always on.
+
+**Built.** `packages/voice` (core: queue, captions, settings, wording, output choice; one `expo-speech` adapter, which uses the
+browser's speech synthesis on the web, and a silent one), used by `apps/employee` only: a provider that attaches the A5b announcer, a
+caption bar, a Voice section on Profile (voice, speak updates, speed, test, recent messages), and two components that watch the
+person's rides and notices. `expo-speech` is the one new third-party dependency; the lockfile change is additive only.
+
+**Where it differs from the plan above.**
+
+| Plan                                         | As built                                                                                                                     |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| "Your driver has arrived"                    | Not said: a ride has no "arrived" status to hear                                                                             |
+| "Accepted."                                  | "You accepted the ride."                                                                                                     |
+| Watch the open ride, as the Ride screen does | Watches the person's ride list: a cancelled ride is no longer "open", so watching only the open one could never say so       |
+| The same keyed message is never repeated     | Ride messages have no lasting key (matched, released, matched again is all news); a match is keyed by ride and answer window |
+| Urgent messages may interrupt                | An urgent message cuts off an ordinary one, never another urgent one                                                         |
+| Screen reader: spoken updates go through it  | No second voice on a phone with a screen reader on; Android reads the caption bar (live region), iOS is told by the app      |
+| A separate browser adapter                   | Not needed: `expo-speech` covers the browser                                                                                 |
+
+**Limits of what was tested.** The browser tests replace the speech engine with a recorder: they prove what the app asks the device to
+say, not how a phone sounds. Nothing was run on a real Android or iOS device, so the native voice, TalkBack and VoiceOver behaviour are
+**not verified**. A browser cannot tell whether a screen reader is running, so on the web the app speaks if spoken updates are on.
