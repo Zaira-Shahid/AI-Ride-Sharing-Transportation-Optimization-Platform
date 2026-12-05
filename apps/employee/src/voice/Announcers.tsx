@@ -1,5 +1,5 @@
-import { useCurrentTripRequest, useAuth } from '@ridemesh/firebase/react';
-import { noticeAnnouncement, rideStatusAnnouncement, type RideSummary } from '@ridemesh/voice';
+import { useAuth, useMyTripRequests } from '@ridemesh/firebase/react';
+import { followRides, noticeAnnouncement, type RideBook } from '@ridemesh/voice';
 import { useEffect, useRef } from 'react';
 import { useNotices } from '../NoticesProvider';
 import { announce } from './announce';
@@ -8,24 +8,32 @@ import { announce } from './announce';
 const NOTICE_FRESH_MS = 60_000;
 
 /**
- * Says what happens to the person's own ride as it happens (module A6b). The first reading after the
- * app opens is only the starting point, so opening the app mid-ride says nothing about the past.
- * Draws nothing.
+ * Says what happens to the person's own rides as it happens (module A6b). It follows the list of
+ * rides rather than only the open one, so a cancellation is heard too. The first reading after the
+ * app opens is only the starting point. Draws nothing.
  */
 export function RideAnnouncer() {
-  const trip = useCurrentTripRequest();
-  const previous = useRef<RideSummary | null>(null);
+  const trips = useMyTripRequests();
+  const { user } = useAuth();
+  const book = useRef<RideBook | null>(null);
 
   useEffect(() => {
-    if (trip.status === 'loading' || trip.status === 'error') return;
-    const current: RideSummary | null =
-      trip.status === 'ready'
-        ? { status: trip.trip.status, driverName: trip.trip.driver?.name ?? null }
-        : null;
-    const said = rideStatusAnnouncement(previous.current, current);
-    previous.current = current;
-    if (said) announce(said.text, said.key);
-  }, [trip]);
+    book.current = null;
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (trips.status !== 'ready') return;
+    const followed = followRides(
+      book.current,
+      trips.trips.map((trip) => ({
+        id: trip.id,
+        status: trip.status,
+        driverName: trip.driver?.name ?? null,
+      })),
+    );
+    book.current = followed.book;
+    for (const message of followed.messages) announce(message);
+  }, [trips]);
 
   return null;
 }

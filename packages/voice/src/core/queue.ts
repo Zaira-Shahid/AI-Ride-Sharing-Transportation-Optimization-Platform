@@ -9,7 +9,7 @@ export interface SpeechItem {
   text: string;
   /** The same key is not spoken twice in a row inside the queue, or again within DEDUPE_MS. */
   key?: string;
-  /** Urgent items go first and cut off whatever is being spoken. */
+  /** Urgent items go ahead of ordinary ones and cut off an ordinary one being spoken. */
   priority?: SpeechPriority;
   /** How long the item may wait before it is too old to be worth saying. */
   maxAgeMs?: number;
@@ -38,7 +38,7 @@ const systemClock: Clock = {
 
 export class SpeechQueue {
   private waiting: Waiting[] = [];
-  private speaking: { token: number; timer: unknown; key?: string } | null = null;
+  private speaking: { token: number; timer: unknown; urgent: boolean; key?: string } | null = null;
   private recent = new Map<string, number>();
   private token = 0;
 
@@ -64,7 +64,8 @@ export class SpeechQueue {
         0,
       );
       this.waiting.splice(lastUrgent, 0, entry);
-      if (this.speaking) this.cut();
+      // One urgent message never cuts off another: two new matches at once are both heard.
+      if (this.speaking && !this.speaking.urgent) this.cut();
     } else {
       this.waiting.push(entry);
     }
@@ -119,7 +120,12 @@ export class SpeechQueue {
       this.next();
     };
     const timer = this.clock.setTimeout(finish, UTTERANCE_TIMEOUT_MS);
-    this.speaking = { token, timer, ...(item.key !== undefined ? { key: item.key } : {}) };
+    this.speaking = {
+      token,
+      timer,
+      urgent: item.priority === 'urgent',
+      ...(item.key !== undefined ? { key: item.key } : {}),
+    };
     this.output.speak(item.text, { rate: this.getRate() }, finish);
   }
 }

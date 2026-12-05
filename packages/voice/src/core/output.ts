@@ -29,3 +29,12 @@ export function chooseOutput(state: {
   if (state.screenReaderOn) return 'screen-reader';
   return state.speechAvailable ? 'speech' : 'none';
 }
+
+/**
+ * Whether a message must be pushed to the screen reader by the app. Android and browsers read the
+ * caption bar themselves, because it is a live region; iOS has no live regions, so VoiceOver would
+ * stay silent unless told. Pushing anywhere else would read every message twice.
+ */
+export function mustTellScreenReader(platform: string, output: OutputChoice): boolean {
+  return platform === 'ios' && output === 'screen-reader';
+}

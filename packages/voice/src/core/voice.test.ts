@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { noticeAnnouncement, rideStatusAnnouncement } from './announcements';
+import {
+  followRides,
+  noticeAnnouncement,
+  rideStatusAnnouncement,
+  type RideBook,
+} from './announcements';
 import {
   CAPTION_LOG_SIZE,
   CAPTION_VISIBLE_MS,
@@ -7,7 +12,7 @@ import {
   visibleCaption,
   type Caption,
 } from './captions';
-import { chooseOutput, type SpeakOptions, type SpeechOutput } from './output';
+import { chooseOutput, mustTellScreenReader, type SpeakOptions, type SpeechOutput } from './output';
 import {
   DEDUPE_MS,
   DEFAULT_MAX_AGE_MS,
@@ -133,6 +138,15 @@ describe('chooseOutput', () => {
   });
 });
 
+describe('mustTellScreenReader', () => {
+  it('pushes to the screen reader only on iOS, which has no live regions', () => {
+    expect(mustTellScreenReader('ios', 'screen-reader')).toBe(true);
+    expect(mustTellScreenReader('android', 'screen-reader')).toBe(false);
+    expect(mustTellScreenReader('web', 'screen-reader')).toBe(false);
+    expect(mustTellScreenReader('ios', 'speech')).toBe(false);
+  });
+});
+
 describe('speech queue', () => {
   it('speaks one at a time, in order, at the chosen rate', () => {
     const { output, queue } = setup(1.25);
@@ -176,11 +190,13 @@ describe('speech queue', () => {
     expect(output.texts).toEqual(['long one', 'urgent', 'waiting']);
   });
 
-  it('keeps urgent messages in the order they arrived', () => {
+  it('never lets one urgent message cut off another, and keeps them in order', () => {
     const { output, queue } = setup();
     queue.enqueue({ text: 'x' });
     queue.enqueue({ text: 'u1', priority: 'urgent' });
     queue.enqueue({ text: 'u2', priority: 'urgent' });
+    expect(output.stops).toBe(1);
+    expect(output.texts).toEqual(['x', 'u1']);
     output.finish();
     expect(output.texts).toEqual(['x', 'u1', 'u2']);
   });
@@ -215,38 +231,70 @@ describe('speech queue', () => {
 
 describe('ride announcements', () => {
   const ride = (status: string, driverName: string | null = null) => ({ status, driverName });
+  const listed = (status: string, driverName: string | null = null, id = 't1') => ({
+    id,
+    status,
+    driverName,
+  });
+
+  /** Feeds a ride through the statuses in turn and returns everything said. */
+  function story(...statuses: string[]) {
+    let book: RideBook | null = null;
+    const said: string[] = [];
+    for (const status of statuses) {
+      const step = followRides(book, [listed(status, 'Sana')]);
+      book = step.book;
+      said.push(...step.messages);
+    }
+    return said;
+  }
 
   it('say nothing for the first reading (the baseline) or when nothing changed', () => {
-    expect(rideStatusAnnouncement(null, ride('MATCHED', 'Sana'))).toBeNull();
+    expect(followRides(null, [listed('MATCHED', 'Sana')]).messages).toEqual([]);
+    expect(story('MATCHED', 'MATCHED')).toEqual([]);
     expect(rideStatusAnnouncement(ride('MATCHED'), ride('MATCHED'))).toBeNull();
-    expect(rideStatusAnnouncement(ride('SEARCHING'), null)).toBeNull();
   });
 
   it('say the ride is matched, with the driver first name', () => {
-    expect(rideStatusAnnouncement(ride('SEARCHING'), ride('MATCHED', 'Sana'))?.text).toBe(
-      'Your ride is matched. Sana is your driver.',
-    );
+    expect(story('SEARCHING', 'MATCHED')).toEqual(['Your ride is matched. Sana is your driver.']);
   });
 
   it('say the driver is on the way', () => {
-    expect(
-      rideStatusAnnouncement(ride('PICKUP_ASSIGNED'), ride('DRIVER_ARRIVING', 'Sana'))?.text,
-    ).toBe('Sana is on the way to pick you up.');
+    expect(story('PICKUP_ASSIGNED', 'DRIVER_ARRIVING')).toEqual([
+      'Sana is on the way to pick you up.',
+    ]);
   });
 
   it('say a released ride is being searched again, but not a first search', () => {
-    expect(rideStatusAnnouncement(ride('MATCHED'), ride('SEARCHING'))?.text).toMatch(/new driver/);
-    expect(rideStatusAnnouncement(ride('REQUESTED'), ride('SEARCHING'))).toBeNull();
+    expect(story('MATCHED', 'SEARCHING')[0]).toMatch(/new driver/);
+    expect(story('REQUESTED', 'SEARCHING')).toEqual([]);
   });
 
-  it('say a ride was cancelled', () => {
-    expect(rideStatusAnnouncement(ride('SEARCHING'), ride('CANCELLED'))?.text).toBe(
-      'Your ride was cancelled.',
-    );
+  it('say a cancelled ride was cancelled', () => {
+    expect(story('SEARCHING', 'CANCELLED')).toEqual(['Your ride was cancelled.']);
   });
 
-  it('does not say the same thing twice for matched then pickup assigned', () => {
-    expect(rideStatusAnnouncement(ride('MATCHED'), ride('PICKUP_ASSIGNED'))).toBeNull();
+  it('say it again when a released ride is matched again', () => {
+    const said = story('SEARCHING', 'MATCHED', 'SEARCHING', 'MATCHED');
+    expect(said.filter((text) => text.startsWith('Your ride is matched'))).toHaveLength(2);
+  });
+
+  it('say matched once when the pickup is then assigned', () => {
+    expect(story('SEARCHING', 'MATCHED', 'PICKUP_ASSIGNED')).toHaveLength(1);
+  });
+
+  it('only remember a ride first seen after the baseline, and follow each ride separately', () => {
+    const first = followRides(null, [listed('COMPLETED', null, 'old')]);
+    const second = followRides(first.book, [
+      listed('SEARCHING', null, 'new'),
+      listed('COMPLETED', null, 'old'),
+    ]);
+    expect(second.messages).toEqual([]);
+    const third = followRides(second.book, [
+      listed('CANCELLED', null, 'new'),
+      listed('COMPLETED', null, 'old'),
+    ]);
+    expect(third.messages).toEqual(['Your ride was cancelled.']);
   });
 
   it('never carries an address: the only inputs are a status and a first name', () => {
@@ -262,7 +310,7 @@ describe('ride announcements', () => {
     for (const from of statuses) {
       for (const to of statuses) {
         const said = rideStatusAnnouncement(ride(from, 'Sana'), ride(to, 'Sana'));
-        if (said) expect(said.text).not.toMatch(/\d|street|road|house|block|sector/i);
+        if (said) expect(said).not.toMatch(/\d|street|road|house|block|sector/i);
       }
     }
   });

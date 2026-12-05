@@ -25,8 +25,8 @@ interface Spoken {
 }
 
 /** Replaces the browser's speech engine with one that records what it is asked to say. */
-async function recordSpeech(page: Page) {
-  await page.addInitScript(() => {
+async function recordSpeech(page: Page, options: { neverFinishes?: boolean } = {}) {
+  await page.addInitScript((neverFinishes: boolean) => {
     const spoken: { text: string; rate: number; lang: string }[] = [];
     (window as unknown as { __spoken: typeof spoken }).__spoken = spoken;
     class Utterance {
@@ -46,14 +46,14 @@ async function recordSpeech(page: Page) {
         getVoices: () => [],
         speak(utterance: Utterance) {
           spoken.push({ text: utterance.text, rate: utterance.rate, lang: utterance.lang });
-          setTimeout(() => utterance.onend?.({}), 30);
+          if (!neverFinishes) setTimeout(() => utterance.onend?.({}), 30);
         },
         cancel() {},
         pause() {},
         resume() {},
       },
     });
-  });
+  }, options.neverFinishes === true);
 }
 
 /** A browser with no speech engine at all. */
@@ -106,7 +106,7 @@ test.afterEach(async () => {
   }
 });
 
-async function seedNotice(recipientId: string, message: string, ageMs = 0) {
+async function seedNotice(recipientId: string, message: string) {
   const response = await fetch(`${firestoreDocs}/notifications`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
@@ -117,7 +117,7 @@ async function seedNotice(recipientId: string, message: string, ageMs = 0) {
         message: { stringValue: message },
         relatedEntity: { stringValue: 'tripRequests/seeded' },
         read: { booleanValue: false },
-        createdAt: { timestampValue: new Date(Date.now() - ageMs).toISOString() },
+        createdAt: { timestampValue: new Date().toISOString() },
       },
     }),
   });
@@ -130,7 +130,9 @@ async function seedNotice(recipientId: string, message: string, ageMs = 0) {
 async function signedInWithBaseline(page: Page, prefix: string) {
   const boss = await company(`${prefix} Ltd`);
   const employee = await joinedEmployee(boss, prefix, 'Eve Employee');
-  await seedNotice(employee.uid, 'Before you opened the app.', 5 * MINUTE);
+  // Fresh on purpose: an old one would be kept quiet by the age limit, proving nothing about the
+  // starting point.
+  await seedNotice(employee.uid, 'Before you opened the app.');
   await signInInApp(page, employee.email);
   await expect(page.getByRole('tab', { name: 'Updates, 1 new' })).toBeVisible();
   return { boss, employee };
@@ -259,109 +261,221 @@ test.describe('the caption bar', () => {
   });
 });
 
+const s = (stringValue: string) => ({ stringValue });
+const n = (value: number) => ({ doubleValue: value });
+const at = (ms: number) => ({ timestampValue: new Date(ms).toISOString() });
+const place = (latitude: number, longitude: number, address?: string) => ({
+  mapValue: {
+    fields: {
+      latitude: n(latitude),
+      longitude: n(longitude),
+      ...(address ? { formattedAddress: s(address) } : {}),
+    },
+  },
+});
+
+/** Writes a document through the emulator's owner door; it is removed after the test. */
+async function put(path: string, fields: Record<string, unknown>) {
+  seeded.push(path);
+  const response = await fetch(`${firestoreDocs}/${path}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
+    body: JSON.stringify({ fields }),
+  });
+  expect(response.ok, await response.clone().text()).toBe(true);
+}
+
+/** Changes some fields of a document that is already there. */
+async function change(path: string, fields: Record<string, unknown>) {
+  const mask = Object.keys(fields)
+    .map((key) => `updateMask.fieldPaths=${key}`)
+    .join('&');
+  const response = await fetch(`${firestoreDocs}/${path}?${mask}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
+    body: JSON.stringify({ fields }),
+  });
+  expect(response.ok, await response.clone().text()).toBe(true);
+}
+
+async function approvedDriver(prefix: string) {
+  const boss = await company('Voice Match Ltd');
+  const driver = await joinedEmployee(boss, `${prefix}-driver`, 'Dan Driver');
+  await callAs(driver.email, 'applyToDrive');
+  await callAs(driver.email, 'saveEmployeeVehicle', {
+    type: 'CAR',
+    make: 'Toyota',
+    model: 'Corolla',
+    plateNumber: `E2E-${Date.now() % 100000}-V`,
+  });
+  await callAs(driver.email, 'setEmployeeVehicleCapacity', { seatCapacity: 3 });
+  await callAs(boss.email, 'approveEmployeeDriver', { uid: driver.uid });
+  const rider = await joinedEmployee(boss, `${prefix}-rider`, 'Rana Maryam Rider');
+
+  return { boss, driver, rider };
+}
+
+/** A company ride matched to the driver and waiting for their answer, as the batch run leaves it. */
+async function seedMatch({ boss, driver, rider }: Awaited<ReturnType<typeof approvedDriver>>) {
+  const ids = { trip: `e2e-trip-${randomUUID()}`, journey: `e2e-journey-${randomUUID()}` };
+  const plan = `e2e-plan-${randomUUID()}`;
+  await put(`driverJourneys/${ids.journey}`, {
+    driverId: s(driver.uid),
+    companyId: s(boss.companyId),
+    status: s('MATCHING'),
+    origin: place(33.69, 73.03),
+    destination: place(33.74, 73.09),
+    availableSeats: { integerValue: '2' },
+    matchedTripRequestIds: { arrayValue: { values: [s(ids.trip)] } },
+  });
+  await put(`journeyPlans/${plan}`, {
+    journeyId: s(ids.journey),
+    driverId: s(driver.uid),
+    requestIds: { arrayValue: { values: [s(ids.trip)] } },
+    stops: {
+      arrayValue: {
+        values: [
+          { mapValue: { fields: { kind: s('pickup'), requestId: s(ids.trip) } } },
+          { mapValue: { fields: { kind: s('dropoff'), requestId: s(ids.trip) } } },
+        ],
+      },
+    },
+    totalDistanceMeters: { integerValue: '1000' },
+    totalDurationSeconds: { integerValue: '300' },
+    version: { integerValue: '1' },
+    createdAt: { timestampValue: new Date().toISOString() },
+  });
+  await put(`tripRequests/${ids.trip}`, {
+    passengerId: s(rider.uid),
+    passengerName: s('Rana Maryam Rider'),
+    companyId: s(boss.companyId),
+    matchedDriverId: s(driver.uid),
+    matchedJourneyId: s(ids.journey),
+    assignedPlanId: s(plan),
+    status: s('PICKUP_ASSIGNED'),
+    estimatedDistance: { integerValue: '1000' },
+    estimatedDuration: { integerValue: '300' },
+    origin: {
+      mapValue: {
+        fields: {
+          latitude: n(33.70123),
+          longitude: n(73.04567),
+          formattedAddress: s(ADDRESS),
+        },
+      },
+    },
+    destination: {
+      mapValue: {
+        fields: {
+          latitude: n(33.72),
+          longitude: n(73.06),
+          formattedAddress: s('5 Blue Area, Islamabad'),
+        },
+      },
+    },
+    driverDecision: {
+      mapValue: {
+        fields: {
+          status: s('OPEN'),
+          deadline: { timestampValue: new Date(Date.now() + 10 * MINUTE).toISOString() },
+        },
+      },
+    },
+  });
+  await put(`drivers/${driver.uid}`, { currentJourneyId: s(ids.journey) });
+}
+
+test.describe('urgent messages', () => {
+  test('a new match cuts in on an ordinary message that is still being spoken', async ({
+    page,
+  }) => {
+    // A voice that never finishes: anything that only waits its turn would wait twenty seconds.
+    await recordSpeech(page, { neverFinishes: true });
+    const people = await approvedDriver('voice-urgent');
+    await signInInApp(page, people.driver.email);
+    await openProfile(page);
+    await speakUpdates(page).click();
+    await page.getByRole('button', { name: 'Test voice' }).click();
+    await expect.poll(async () => (await spokenSoFar(page)).length).toBe(1);
+    // "Test voice" is itself urgent, so let it end by its time limit before the ordinary one.
+    await page.waitForTimeout(21_000);
+    await seedNotice(people.driver.uid, 'Route changed to pick up another colleague.');
+    await expect.poll(async () => (await spokenSoFar(page)).length).toBe(2);
+
+    const started = Date.now();
+    await seedMatch(people);
+    await expect
+      .poll(async () => (await spokenSoFar(page))[2]?.text ?? '', { timeout: 12_000 })
+      .toMatch(/^New match\./);
+    expect(Date.now() - started).toBeLessThan(12_000);
+  });
+});
+
+test.describe('ride status', () => {
+  test('says matched, released, matched again and cancelled, and never the exact addresses', async ({
+    page,
+  }) => {
+    await recordSpeech(page);
+    const boss = await company('Voice Ride Ltd');
+    const employee = await joinedEmployee(boss, 'voice-ride', 'Eve Employee');
+    const trip = `tripRequests/e2e-trip-${randomUUID()}`;
+    await put(trip, {
+      passengerId: s(employee.uid),
+      passengerName: s('Eve'),
+      companyId: s(boss.companyId),
+      status: s('SEARCHING'),
+      estimatedDistance: { integerValue: '1000' },
+      estimatedDuration: { integerValue: '300' },
+      origin: place(33.70123, 73.04567, ADDRESS),
+      destination: place(33.72, 73.06, '5 Blue Area, Islamabad'),
+      createdAt: at(Date.now()),
+      requestedAt: at(Date.now()),
+      requestedDepartureTime: at(Date.now() + 30 * MINUTE),
+    });
+    await signInInApp(page, employee.email);
+    // The Trips tab shows the ride, so the app has its starting point.
+    await page.getByRole('tab', { name: /Trips/ }).click();
+    await expect(page.getByText('Blue Area').first()).toBeVisible();
+    await openProfile(page);
+    await speakUpdates(page).click();
+    expect(await spokenSoFar(page)).toEqual([]);
+
+    const spokenTexts = async () => (await spokenSoFar(page)).map((entry) => entry.text);
+    const matched = 'Your ride is matched. Sana is your driver.';
+    const released = 'Your driver is no longer available. We are finding you a new driver.';
+    const steps: [Record<string, unknown>, string][] = [
+      [{ status: s('MATCHED'), driverName: s('Sana') }, matched],
+      [{ status: s('SEARCHING'), driverName: { nullValue: null } }, released],
+      [{ status: s('MATCHED'), driverName: s('Sana') }, matched],
+      [{ status: s('DRIVER_ARRIVING') }, 'Sana is on the way to pick you up.'],
+      [{ status: s('CANCELLED') }, 'Your ride was cancelled.'],
+    ];
+    const expected: string[] = [];
+    for (const [fields, text] of steps) {
+      await change(trip, fields);
+      expected.push(text);
+      await expect.poll(spokenTexts).toEqual(expected);
+      await expect(caption(page)).toContainText(text);
+    }
+    const everything = (await spokenTexts()).join(' ');
+    for (const secret of ['House 12', 'Blue Area', '33.70123', '73.04567']) {
+      expect(everything).not.toContain(secret);
+    }
+  });
+});
+
 test.describe('privacy', () => {
   test('a new match is announced with a first name and a general area, never the exact pickup', async ({
     page,
   }) => {
     await recordSpeech(page);
-    const boss = await company('Voice Match Ltd');
-    const driver = await joinedEmployee(boss, 'voice-driver', 'Dan Driver');
-    await callAs(driver.email, 'applyToDrive');
-    await callAs(driver.email, 'saveEmployeeVehicle', {
-      type: 'CAR',
-      make: 'Toyota',
-      model: 'Corolla',
-      plateNumber: `E2E-${Date.now() % 100000}-V`,
-    });
-    await callAs(driver.email, 'setEmployeeVehicleCapacity', { seatCapacity: 3 });
-    await callAs(boss.email, 'approveEmployeeDriver', { uid: driver.uid });
-    const rider = await joinedEmployee(boss, 'voice-rider', 'Rana Maryam Rider');
-
-    await signInInApp(page, driver.email);
-    await page.getByRole('tab', { name: /Profile/ }).click();
+    const people = await approvedDriver('voice-match');
+    await signInInApp(page, people.driver.email);
+    await openProfile(page);
     await speakUpdates(page).click();
 
     // A match arrives after the app is open.
-    const ids = { trip: `e2e-trip-${randomUUID()}`, journey: `e2e-journey-${randomUUID()}` };
-    const plan = `e2e-plan-${randomUUID()}`;
-    const put = async (path: string, fields: Record<string, unknown>) => {
-      seeded.push(path);
-      const r = await fetch(`${firestoreDocs}/${path}`, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
-        body: JSON.stringify({ fields }),
-      });
-      expect(r.ok, await r.clone().text()).toBe(true);
-    };
-    const s = (stringValue: string) => ({ stringValue });
-    const n = (v: number) => ({ doubleValue: v });
-    const geo = (latitude: number, longitude: number) => ({
-      mapValue: { fields: { latitude: n(latitude), longitude: n(longitude) } },
-    });
-    await put(`driverJourneys/${ids.journey}`, {
-      driverId: s(driver.uid),
-      companyId: s(boss.companyId),
-      status: s('MATCHING'),
-      origin: geo(33.69, 73.03),
-      destination: geo(33.74, 73.09),
-      availableSeats: { integerValue: '2' },
-      matchedTripRequestIds: { arrayValue: { values: [s(ids.trip)] } },
-    });
-    await put(`journeyPlans/${plan}`, {
-      journeyId: s(ids.journey),
-      driverId: s(driver.uid),
-      requestIds: { arrayValue: { values: [s(ids.trip)] } },
-      stops: {
-        arrayValue: {
-          values: [
-            { mapValue: { fields: { kind: s('pickup'), requestId: s(ids.trip) } } },
-            { mapValue: { fields: { kind: s('dropoff'), requestId: s(ids.trip) } } },
-          ],
-        },
-      },
-      totalDistanceMeters: { integerValue: '1000' },
-      totalDurationSeconds: { integerValue: '300' },
-      version: { integerValue: '1' },
-      createdAt: { timestampValue: new Date().toISOString() },
-    });
-    await put(`tripRequests/${ids.trip}`, {
-      passengerId: s(rider.uid),
-      passengerName: s('Rana Maryam Rider'),
-      companyId: s(boss.companyId),
-      matchedDriverId: s(driver.uid),
-      matchedJourneyId: s(ids.journey),
-      assignedPlanId: s(plan),
-      status: s('PICKUP_ASSIGNED'),
-      estimatedDistance: { integerValue: '1000' },
-      estimatedDuration: { integerValue: '300' },
-      origin: {
-        mapValue: {
-          fields: {
-            latitude: n(33.70123),
-            longitude: n(73.04567),
-            formattedAddress: s(ADDRESS),
-          },
-        },
-      },
-      destination: {
-        mapValue: {
-          fields: {
-            latitude: n(33.72),
-            longitude: n(73.06),
-            formattedAddress: s('5 Blue Area, Islamabad'),
-          },
-        },
-      },
-      driverDecision: {
-        mapValue: {
-          fields: {
-            status: s('OPEN'),
-            deadline: { timestampValue: new Date(Date.now() + 10 * MINUTE).toISOString() },
-          },
-        },
-      },
-    });
-    await put(`drivers/${driver.uid}`, { currentJourneyId: s(ids.journey) });
+    await seedMatch(people);
 
     await expect.poll(async () => (await spokenSoFar(page)).length, { timeout: 30_000 }).toBe(1);
     const [said] = await spokenSoFar(page);

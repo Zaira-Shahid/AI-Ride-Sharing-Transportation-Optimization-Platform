@@ -9,6 +9,7 @@ import {
   addCaption,
   chooseOutput,
   mayAutoSpeak,
+  mustTellScreenReader,
   parseVoiceSettings,
   serializeVoiceSettings,
   speechRate,
@@ -100,12 +101,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
   // Attached once: re-attaching clears the announcer's own repeat list, which would repeat messages.
   useEffect(() => {
-    setAnnouncer(({ text, key }) => {
+    setAnnouncer(({ text, key, urgent }) => {
       const at = Date.now();
       setNow(at);
       setRecent((log) => addCaption(log, { id: nextId.current++, text, at }));
       if (mayAutoSpeak(settingsRef.current) && outputRef.current === 'speech') {
-        queue.enqueue({ text, ...(key !== undefined ? { key } : {}) });
+        queue.enqueue({
+          text,
+          ...(key !== undefined ? { key } : {}),
+          ...(urgent ? { priority: 'urgent' as const } : {}),
+        });
+      }
+      if (mustTellScreenReader(Platform.OS, outputRef.current)) {
+        AccessibilityInfo.announceForAccessibility(text);
       }
     });
     return () => {

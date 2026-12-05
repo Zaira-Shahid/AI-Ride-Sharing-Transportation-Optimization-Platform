@@ -114,8 +114,12 @@ export function DriveProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!rows) return;
     for (const row of rows) {
+      // Keyed by the answer window, not only the ride: the same ride matched to this driver again is
+      // a new window and is told again.
       if (row.decision === 'OPEN')
-        announce(newMatchAnnouncement(row, Date.now()), `match:${row.tripId}`);
+        announce(newMatchAnnouncement(row, Date.now()), `match:${row.tripId}:${row.deadline}`, {
+          urgent: true,
+        });
     }
   }, [rows]);
 
