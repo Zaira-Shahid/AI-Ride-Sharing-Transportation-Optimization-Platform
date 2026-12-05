@@ -28,7 +28,7 @@ interface Spoken {
 async function recordSpeech(page: Page, options: { neverFinishes?: boolean } = {}) {
   await page.addInitScript((neverFinishes: boolean) => {
     const spoken: { text: string; rate: number; lang: string }[] = [];
-    (window as unknown as { __spoken: typeof spoken }).__spoken = spoken;
+    (globalThis as unknown as { __spoken: typeof spoken }).__spoken = spoken;
     class Utterance {
       text = '';
       rate = 1;
@@ -36,9 +36,9 @@ async function recordSpeech(page: Page, options: { neverFinishes?: boolean } = {
       onend: ((event: unknown) => void) | null = null;
       onstart: ((event: unknown) => void) | null = null;
     }
-    (window as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
+    (globalThis as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
       Utterance;
-    Object.defineProperty(window, 'speechSynthesis', {
+    Object.defineProperty(globalThis, 'speechSynthesis', {
       configurable: true,
       value: {
         speaking: false,
@@ -59,12 +59,12 @@ async function recordSpeech(page: Page, options: { neverFinishes?: boolean } = {
 /** A browser with no speech engine at all. */
 async function removeSpeech(page: Page) {
   await page.addInitScript(() => {
-    Reflect.deleteProperty(window, 'speechSynthesis');
+    Reflect.deleteProperty(globalThis, 'speechSynthesis');
   });
 }
 
 const spokenSoFar = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __spoken: Spoken[] }).__spoken ?? []);
+  page.evaluate(() => (globalThis as unknown as { __spoken: Spoken[] }).__spoken ?? []);
 
 async function company(name: string) {
   const email = uniqueEmail('voice-founder');
