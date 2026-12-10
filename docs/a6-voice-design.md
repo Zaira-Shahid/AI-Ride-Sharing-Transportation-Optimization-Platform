@@ -1,6 +1,6 @@
 # A6 design note: voice for the employee app
 
-Status: reviewed. A6b (spoken output) is built (section 14); the spike (A6a) and voice input (A6c) are not. It follows the plan in `docs/product-architecture.md` (section 6) and the
+Status: reviewed. A6b (spoken output) is built (section 14); the spike (A6a) has not been run (`docs/a6-voice-spike-report.md`), so voice input (A6c) is not built. It follows the plan in `docs/product-architecture.md` (section 6) and the
 requirements V1 to V5 in `docs/product-a-corporate-requirements.md`, and plugs into the seam built in module A5b (section 3 below).
 
 ## 1. What A6 delivers
