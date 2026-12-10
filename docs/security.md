@@ -1378,6 +1378,17 @@ A company ride with no `driverDecision` at all (matched before windows existed) 
   The shared confirmation dialog puts `aria-modal` on an element that does not allow it, which the accessibility scan reports; that is
   older than this module and is left alone, and the scan of the dialog skips only that one rule.
 
+### Spoken updates and captions (module A6b)
+
+- Speech is the device's own text-to-speech (`expo-speech`). The app records no audio, asks for no microphone permission and calls no
+  speech service of its own. On the web build the browser's speech synthesis is used; some browsers synthesise certain voices on the
+  browser maker's servers, which the app cannot control.
+- Spoken and captioned text is built from the same safe view as the screen: before a driver accepts, a first name and an approximate
+  area only. Ride announcements take a status and a driver's first name, so there is no way to pass them an address. Notice messages are
+  the server's own text, as shown on the Updates tab.
+- Spoken updates are off until the person turns them on, because speech can be overheard. Captions are kept for the session only; the
+  voice settings are stored on the device, per account.
+
 ## Tests
 
 - `npm test`: input validation, and a parity test that keeps `functions/src/roles.ts` aligned with

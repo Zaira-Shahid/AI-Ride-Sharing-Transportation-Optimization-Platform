@@ -58,7 +58,11 @@ export function MatchesView() {
 
   const handlers = useMemo(
     () => ({
-      accept: (tripId: string) => answer(() => acceptMatch(client, tripId), tripId),
+      accept: (tripId: string) =>
+        answer(async () => {
+          await acceptMatch(client, tripId);
+          announce('You accepted the ride.');
+        }, tripId),
       decline: async (tripId: string) => {
         setDeclining(null);
         await answer(async () => {

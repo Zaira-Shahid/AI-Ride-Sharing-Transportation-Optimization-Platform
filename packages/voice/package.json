@@ -1,0 +1,20 @@
+{
+  "name": "@ridemesh/voice",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Spoken updates for the employee app: a pure core (queue, captions, settings, wording) and the phone's own text-to-speech",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "expo-speech": "~57.0.3"
+  },
+  "devDependencies": {
+    "@ridemesh/config": "*"
+  }
+}
